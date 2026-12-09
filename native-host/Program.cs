@@ -364,7 +364,7 @@ public static class Program
 
         var r = ConsultarUmaPlaca(envio.Placa, envio.Renavam, envio.Chassi);
 
-        var resposta = new ConsultaSelagemResposta { Status = r.Status, Message = r.Message };
+        var resposta = new ConsultaSelagemResposta { Status = r.Status, Message = LimitarMensagem(r.Message) };
         if (r.Status && r.Dados.HasValue)
             PreencherDados(resposta, r.Dados.Value);
 
@@ -454,7 +454,7 @@ public static class Program
             Status = r.Status,
             Protocolo = r.Protocolo ?? "",
             Situacao = r.Situacao ?? "",
-            Message = (r.Message ?? "").ToUpperInvariant()
+            Message = LimitarMensagem((r.Message ?? "").ToUpperInvariant())
         };
         GravarRespostaInformar(resposta, caminho);
     }
@@ -540,7 +540,7 @@ public static class Program
         var resposta = new InformarEnsaioResposta
         {
             Status = r.Status,
-            Message = (r.Message ?? "").ToUpperInvariant()
+            Message = LimitarMensagem((r.Message ?? "").ToUpperInvariant())
         };
         GravarRespostaEnsaio(resposta, caminho);
     }
@@ -678,6 +678,44 @@ public static class Program
         if (a.Length == 4 && int.TryParse(a, out var n) && n >= 1960 && n <= DateTime.Now.Year + 1)
             return a;
         return "";
+    }
+
+    // Limite de caracteres da mensagem de retorno (o SGA/sistema trunca/quebra
+    // acima disso). Ajustável por variável de ambiente CONECT_MSG_MAX.
+    private static readonly int MensagemMaxChars =
+        int.TryParse(Environment.GetEnvironmentVariable("CONECT_MSG_MAX"), out var m) && m > 0 ? m : 150;
+
+    /// <summary>
+    /// Limita o tamanho da mensagem de retorno para caber no sistema que a lê.
+    /// Estratégia (preserva o sentido):
+    ///   1) se couber no limite, devolve como está;
+    ///   2) senão, corta na PRIMEIRA frase (primeiro ponto final) — e se essa
+    ///      frase couber no limite, usa ela (com o ".");
+    ///   3) senão, corta no limite SEM quebrar palavra.
+    /// Aplicada às mensagens que vêm do site (podem ser longas); as mensagens
+    /// fixas do host já são curtas.
+    /// </summary>
+    private static string LimitarMensagem(string texto, int max = 0)
+    {
+        var s = (texto ?? "").Trim();
+        if (max <= 0) max = MensagemMaxChars;
+        if (s.Length <= max) return s;
+
+        // 1) tenta a primeira frase (até o primeiro ponto final, inclusive).
+        var iPonto = s.IndexOf('.');
+        if (iPonto >= 0)
+        {
+            var frase = s.Substring(0, iPonto + 1).Trim();
+            if (frase.Length <= max && frase.Length > 0)
+                return frase;
+        }
+
+        // 2) corta no limite sem quebrar palavra.
+        var corte = s.Substring(0, max);
+        var ultimoEspaco = corte.LastIndexOf(' ');
+        if (ultimoEspaco > max / 2) // só recua até o espaço se não perder quase tudo
+            corte = corte.Substring(0, ultimoEspaco);
+        return corte.Trim();
     }
 
     // ---- Operação 13: consulta de lote de placas ----------------------------

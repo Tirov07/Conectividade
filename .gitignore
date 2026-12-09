@@ -20,3 +20,6 @@ operacoes/
 # da extensão). Mantemos um modelo versionado; a cópia preenchida fica local.
 # (Se preferir versionar, remova a linha abaixo.)
 # native-host/install/com.canada.conectividade.json
+
+# Chaves da extensão (chave privada = SEGREDO; nunca versionar).
+.chaves/

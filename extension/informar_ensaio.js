@@ -268,6 +268,12 @@
 
   function finalizar(estado, resultado) {
     limpar();
+    try {
+      if (window.CCUI) {
+        if (resultado && resultado.status) window.CCUI.sucesso(resultado.message || "Ensaio informado.");
+        else window.CCUI.erro((resultado && resultado.message) || "Não foi possível informar o ensaio.");
+      }
+    } catch (_) { /* overlay é só visual */ }
     chrome.runtime.sendMessage({
       __conectividade_resultado: true,
       idConsulta: estado.idConsulta,
@@ -280,6 +286,13 @@
   async function processar() {
     const estado = ler();
     if (!estado || estado.__tipo !== "ensaio") return;
+
+    try {
+      if (window.CCUI) {
+        const prot = (estado.selagem && estado.selagem.protocolo) || "";
+        window.CCUI.mostrar("Informando ensaio…", prot ? `Protocolo: ${prot}` : "");
+      }
+    } catch (_) { /* ignore */ }
 
     if (!CC.estaLogado()) {
       finalizar(estado, {

@@ -274,8 +274,43 @@
       if (titulo.includes("resultado da verificacao")) {
         d.ufResultado = valorPorLabel(fieldset, "Estado");
         d.respTecnico = valorPorLabel(fieldset, "Responsável técnico");
+        // Quando o certificado ainda não saiu, o bloco traz apenas o texto
+        // "não emitido" (sem os campos Estado/Data validade/Documento). Marca
+        // isso para o montarDados aplicar a regra de certificado preliminar.
+        const txtResultado = norm(fieldset.textContent || "");
+        d.resultadoNaoEmitido =
+          txtResultado.includes("nao emitido") ||
+          txtResultado.includes("nao emitida") ||
+          txtResultado.includes("certificado/notificacao nao emitido");
       }
     }
+  }
+
+  /**
+   * Converte "dd/mm/aaaa" em Date. Retorna null se não for uma data válida.
+   */
+  function parseDataBR(txt) {
+    const m = (txt || "").trim().match(/^(\d{2})\/(\d{2})\/(\d{4})/);
+    if (!m) return null;
+    const dia = +m[1], mes = +m[2], ano = +m[3];
+    const dt = new Date(ano, mes - 1, dia);
+    // valida (evita 31/02 etc.)
+    if (dt.getFullYear() !== ano || dt.getMonth() !== mes - 1 || dt.getDate() !== dia) return null;
+    return dt;
+  }
+
+  /** Formata um Date como "dd/mm/aaaa". */
+  function formatarDataBR(dt) {
+    const d = String(dt.getDate()).padStart(2, "0");
+    const m = String(dt.getMonth() + 1).padStart(2, "0");
+    return `${d}/${m}/${dt.getFullYear()}`;
+  }
+
+  /** Soma meses a um Date (preservando o dia quando possível). */
+  function somarMeses(dt, meses) {
+    const novo = new Date(dt.getTime());
+    novo.setMonth(novo.getMonth() + meses);
+    return novo;
   }
 
   // ---- Máquina de estados: decide o que fazer nesta carga de página -------
@@ -393,14 +428,7 @@
         velMax: detalhes.velMax || "",
         padraoUtilizado: ""
       },
-      resultado: {
-        ufResultado: detalhes.ufResultado || "",
-        respTecnico: detalhes.respTecnico || "",
-        dataEmissao: detalhes.dataEmissao || "",
-        dataValidade: detalhes.dataValidade || "",
-        numCertificado: detalhes.numCertificado || "",
-        tipoCertificado: detalhes.tipoCertificado || ""
-      },
+      resultado: resultadoComFallback(detalhes, lista),
       gru: {
         numGru: detalhes.numGru || lista.numGru || "",
         dataPag: detalhes.dataPagGru || "",
@@ -408,6 +436,43 @@
         valorGru: detalhes.valorGru || ""
       }
     };
+  }
+
+  /**
+   * Monta o bloco "resultado". Quando o certificado está "não emitido" (o site
+   * mostra só esse texto, sem Data validade/Documento), replica a regra da
+   * Conectividade ANTIGA: gera um CERTIFICADO PRELIMINAR com validade =
+   *   data do ENSAIO + 1 mês        -> tipo "CERT. PRELIMINAR (CPE)"
+   *   (se não houver data de ensaio) data da SELAGEM + 1 mês -> "(CPS)"
+   * Assim o SGA sempre recebe uma Data validade válida e não quebra.
+   */
+  function resultadoComFallback(detalhes, lista) {
+    const base = {
+      ufResultado: detalhes.ufResultado || "",
+      respTecnico: detalhes.respTecnico || "",
+      dataEmissao: detalhes.dataEmissao || "",
+      dataValidade: detalhes.dataValidade || "",
+      numCertificado: detalhes.numCertificado || "",
+      tipoCertificado: detalhes.tipoCertificado || ""
+    };
+
+    // Se já veio uma Data validade do próprio bloco de resultado, usa ela.
+    if (base.dataValidade) return base;
+
+    // Sem data de validade: aplica o fallback só se o resultado está
+    // "não emitido" OU se simplesmente não há data (evita quebrar o SGA).
+    const dataEnsaio = parseDataBR(detalhes.dataEnsaio);
+    const dataSelagem = parseDataBR((lista && lista.data ? lista.data.split(" - ")[0] : "") || detalhes.dataEnsaio);
+
+    if (dataEnsaio) {
+      base.dataValidade = formatarDataBR(somarMeses(dataEnsaio, 1));
+      if (!base.tipoCertificado) base.tipoCertificado = "CERT. PRELIMINAR (CPE)";
+    } else if (dataSelagem) {
+      base.dataValidade = formatarDataBR(somarMeses(dataSelagem, 1));
+      if (!base.tipoCertificado) base.tipoCertificado = "CERT. PRELIMINAR (CPS)";
+    }
+
+    return base;
   }
 
   /** Envia o resultado final pro background e limpa o estado. */

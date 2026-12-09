@@ -13,15 +13,25 @@ const BASE_URL = "https://cronotacografo.rbmlq.gov.br";
 
 async function atualizarStatus() {
   // Status da sessão: existe alguma aba aberta no cronotacografo?
-  const abas = await chrome.tabs.query({ url: `${BASE_URL}/*` });
-  setDot("dot-login", abas.length > 0);
+  try {
+    const abas = await chrome.tabs.query({ url: `${BASE_URL}/*` });
+    setBadge("badge-login", abas.length > 0, {
+      ok: "conectado",
+      off: "sem sessão"
+    });
+  } catch {
+    setBadge("badge-login", false, { ok: "conectado", off: "sem sessão" });
+  }
 
   // Status do host: pergunta ao background.
   try {
     const resp = await chrome.runtime.sendMessage({ __popup: "status_host" });
-    setDot("dot-host", !!(resp && resp.conectado));
+    setBadge("badge-host", !!(resp && resp.conectado), {
+      ok: "conectado",
+      off: "desconectado"
+    });
   } catch {
-    setDot("dot-host", false);
+    setBadge("badge-host", false, { ok: "conectado", off: "desconectado" });
   }
 }
 
@@ -37,8 +47,8 @@ async function atualizarLote() {
     }
 
     const pct = p.total > 0 ? Math.round((p.atual / p.total) * 100) : 0;
-    document.getElementById("lote-contagem").textContent = `${p.atual}/${p.total} (${pct}%)`;
-    document.getElementById("lote-placa").textContent = p.placa ? `— ${p.placa}` : "";
+    document.getElementById("lote-contagem").textContent = `${p.atual}/${p.total} · ${pct}%`;
+    document.getElementById("lote-placa").textContent = p.placa ? `Placa atual: ${p.placa}` : "";
     document.getElementById("lote-barra").style.width = `${pct}%`;
     box.classList.add("ativo");
   } catch {
@@ -46,15 +56,23 @@ async function atualizarLote() {
   }
 }
 
-function setDot(id, ok) {
+/**
+ * Atualiza um badge de status (pílula). Remove o estado "carregando" e aplica
+ * ok/off, trocando também o texto do rótulo.
+ */
+function setBadge(id, ok, textos) {
   const el = document.getElementById(id);
-  el.classList.remove("ok", "off");
+  if (!el) return;
+  el.classList.remove("ok", "off", "carregando");
   el.classList.add(ok ? "ok" : "off");
+  const rotulo = el.querySelector(".rotulo");
+  if (rotulo) rotulo.textContent = ok ? textos.ok : textos.off;
 }
 
 // Primeira carga.
 atualizarStatus();
 atualizarLote();
 
-// Enquanto o popup está aberto, atualiza o progresso do lote a cada 1s.
+// Enquanto o popup está aberto, atualiza o status e o progresso periodicamente.
+setInterval(atualizarStatus, 2000);
 setInterval(atualizarLote, 1000);

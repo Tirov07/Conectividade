@@ -3,42 +3,223 @@
 <head>
   <meta charset="UTF-8" />
   <style>
-    body { font-family: Segoe UI, Arial, sans-serif; width: 280px; margin: 0; padding: 14px; }
-    .logo { display: block; width: 100%; max-width: 230px; height: auto; margin: 0 auto 12px; }
-    .status { display: flex; align-items: center; gap: 8px; font-size: 13px; margin-bottom: 8px; }
-    .dot { width: 10px; height: 10px; border-radius: 50%; background: #bbb; }
-    .dot.ok { background: #2ecc71; }
-    .dot.off { background: #e74c3c; }
+    /* ===== Base / tokens ===================================================
+       Paleta da marca Canadá Informática (vermelho) + neutros modernos. */
+    :root {
+      --vermelho: #c01722;
+      --vermelho-escuro: #9b0f18;
+      --verde: #16a34a;
+      --verde-bg: #dcfce7;
+      --cinza-texto: #1f2937;
+      --cinza-sub: #6b7280;
+      --cinza-borda: #eceef1;
+      --cinza-fundo: #f6f7f9;
+      --cinza-card: #ffffff;
+      --sombra: 0 1px 2px rgba(16, 24, 40, .06), 0 1px 3px rgba(16, 24, 40, .10);
+      --raio: 12px;
+    }
 
-    /* Bloco de progresso do lote: só aparece quando há um lote em andamento. */
-    #lote { display: none; margin-top: 12px; padding-top: 12px; border-top: 1px solid #eee; }
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 300px;
+      font-family: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+      color: var(--cinza-texto);
+      background: var(--cinza-fundo);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* ===== Cabeçalho ======================================================= */
+    .cabecalho {
+      position: relative;
+      background: linear-gradient(135deg, var(--vermelho) 0%, var(--vermelho-escuro) 100%);
+      padding: 16px 16px 20px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .cabecalho::after {
+      /* brilho sutil no topo, dá profundidade */
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(120% 80% at 80% -10%, rgba(255,255,255,.18), transparent 60%);
+      pointer-events: none;
+    }
+    .cabecalho .marca {
+      height: 30px;
+      width: auto;
+      /* a logo horizontal tem texto escuro; no fundo vermelho usamos o símbolo
+         branco via brilho. Como a logo tem fundo transparente, deixamos como
+         está, mas em uma "pílula" branca para legibilidade. */
+    }
+    .marca-pill {
+      display: inline-flex;
+      align-items: center;
+      background: #fff;
+      border-radius: 999px;
+      padding: 6px 14px 6px 10px;
+      box-shadow: 0 2px 6px rgba(0,0,0,.15);
+    }
+    .marca-pill img { height: 26px; width: auto; display: block; }
+
+    .cabecalho .titulo-wrap { color: #fff; line-height: 1.15; }
+    .cabecalho .titulo { font-size: 13px; font-weight: 700; letter-spacing: .2px; }
+    .cabecalho .subtitulo { font-size: 10.5px; opacity: .85; margin-top: 1px; }
+
+    /* ===== Corpo =========================================================== */
+    .corpo { padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+
+    .secao-rotulo {
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: .6px;
+      color: var(--cinza-sub);
+      margin: 2px 2px -2px;
+    }
+
+    /* ===== Cards de status ================================================= */
+    .card {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      background: var(--cinza-card);
+      border: 1px solid var(--cinza-borda);
+      border-radius: var(--raio);
+      padding: 11px 13px;
+      box-shadow: var(--sombra);
+    }
+    .card .icone {
+      width: 34px; height: 34px;
+      flex: 0 0 34px;
+      border-radius: 9px;
+      display: grid;
+      place-items: center;
+      background: var(--cinza-fundo);
+      font-size: 17px;
+    }
+    .card .info { flex: 1 1 auto; min-width: 0; }
+    .card .info .nome { font-size: 13px; font-weight: 600; }
+    .card .info .desc { font-size: 11px; color: var(--cinza-sub); margin-top: 1px; }
+
+    /* Badge de estado (pílula) */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 4px 9px;
+      border-radius: 999px;
+      white-space: nowrap;
+      background: #f1f3f5;
+      color: var(--cinza-sub);
+      transition: background .2s, color .2s;
+    }
+    .badge .ponto {
+      width: 7px; height: 7px; border-radius: 50%;
+      background: #adb5bd;
+      transition: background .2s, box-shadow .2s;
+    }
+    .badge.ok { background: var(--verde-bg); color: #15803d; }
+    .badge.ok .ponto { background: var(--verde); box-shadow: 0 0 0 3px rgba(22,163,74,.18); }
+    .badge.off { background: #fde8e8; color: #b42318; }
+    .badge.off .ponto { background: #e5484d; box-shadow: 0 0 0 3px rgba(229,72,77,.18); }
+
+    /* estado "verificando" (pulsa) enquanto carrega */
+    .badge.carregando .ponto { animation: pulsar 1s ease-in-out infinite; }
+    @keyframes pulsar { 0%,100% { opacity: 1; } 50% { opacity: .35; } }
+
+    /* ===== Lote ============================================================ */
+    #lote { display: none; }
     #lote.ativo { display: block; }
-    #lote .titulo { font-size: 12px; font-weight: 600; margin-bottom: 6px; }
-    #lote .texto { font-size: 13px; margin-bottom: 8px; }
-    #lote .placa { color: #666; }
-    #lote .barra { background: #e5e7eb; border-radius: 6px; height: 10px; overflow: hidden; }
-    #lote .barra-cheia { background: #22dd77; height: 100%; width: 0%; transition: width .3s; }
+    #lote .card { flex-direction: column; align-items: stretch; gap: 9px; }
+    #lote .lote-topo { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    #lote .lote-nome { font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+    #lote .lote-nome .icone-lote { flex: 0 0 auto; }
+    #lote .lote-contagem { font-size: 12px; font-weight: 700; color: var(--vermelho); }
+    #lote .lote-placa { font-size: 11px; color: var(--cinza-sub); min-height: 14px; }
+    #lote .barra { background: #eceef1; border-radius: 999px; height: 8px; overflow: hidden; }
+    #lote .barra-cheia {
+      height: 100%; width: 0%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #22c55e, #16a34a);
+      transition: width .35s ease;
+    }
+
+    /* ===== Rodapé ========================================================== */
+    .rodape {
+      text-align: center;
+      font-size: 10px;
+      color: #9aa1ab;
+      padding: 2px 0 12px;
+    }
   </style>
 </head>
 <body>
-  <img class="logo" src="icons/logo_horizontal.png" alt="Canada Informática" />
-  <div class="status">
-    <span id="dot-host" class="dot"></span>
-    <span>Comunicação com o SGA</span>
-  </div>
-  <div class="status">
-    <span id="dot-login" class="dot"></span>
-    <span>Sessão do Cronotacógrafo</span>
-  </div>
-
-  <div id="lote">
-    <div class="titulo">Consulta em lote</div>
-    <div class="texto">
-      <span id="lote-contagem">0/0</span>
-      <span id="lote-placa" class="placa"></span>
+  <header class="cabecalho">
+    <span class="marca-pill"><img src="icons/logo_horizontal.png" alt="Canadá Informática" /></span>
+    <div class="titulo-wrap">
+      <div class="titulo">Conectividade</div>
+      <div class="subtitulo">Cronotacógrafo · Inmetro</div>
     </div>
-    <div class="barra"><div id="lote-barra" class="barra-cheia"></div></div>
-  </div>
+  </header>
+
+  <main class="corpo">
+    <div class="secao-rotulo">Status</div>
+
+    <div class="card">
+      <div class="icone">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#c01722" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="2" y="4" width="20" height="16" rx="2"></rect>
+          <path d="M2 9h20M6 4v3M18 4v3"></path>
+        </svg>
+      </div>
+      <div class="info">
+        <div class="nome">Comunicação com o SGA</div>
+        <div class="desc">Serviço local (native host)</div>
+      </div>
+      <span id="badge-host" class="badge carregando"><span class="ponto"></span><span class="rotulo">verificando…</span></span>
+    </div>
+
+    <div class="card">
+      <div class="icone">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#c01722" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="4" y="11" width="16" height="10" rx="2"></rect>
+          <path d="M8 11V7a4 4 0 0 1 8 0v4"></path>
+          <circle cx="12" cy="16" r="1.3" fill="#c01722" stroke="none"></circle>
+        </svg>
+      </div>
+      <div class="info">
+        <div class="nome">Sessão do Cronotacógrafo</div>
+        <div class="desc">Login no site do Inmetro</div>
+      </div>
+      <span id="badge-login" class="badge carregando"><span class="ponto"></span><span class="rotulo">verificando…</span></span>
+    </div>
+
+    <div id="lote">
+      <div class="secao-rotulo">Consulta em lote</div>
+      <div class="card">
+        <div class="lote-topo">
+          <span class="lote-nome">
+            <svg class="icone-lote" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="#c01722" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M9 5h6a1 1 0 0 1 1 1v1h2a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h2V6a1 1 0 0 1 1-1z"></path>
+              <path d="M9 13l2 2 4-4"></path>
+            </svg>
+            Processando placas
+          </span>
+          <span id="lote-contagem" class="lote-contagem">0/0</span>
+        </div>
+        <div id="lote-placa" class="lote-placa"></div>
+        <div class="barra"><div id="lote-barra" class="barra-cheia"></div></div>
+      </div>
+    </div>
+  </main>
+
+  <div class="rodape">Canadá Informática</div>
 
   <script src="popup.js"></script>
 </body>

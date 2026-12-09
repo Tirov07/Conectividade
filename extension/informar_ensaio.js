@@ -183,7 +183,6 @@
 
   function lerResultado() {
     // 1) SweetAlert (pode ter ícone verde mas ser erro -> decide por TEXTO).
-    const swal = document.querySelector(".sweet-alert.visible, .sweet-alert.showSweetAlert, .sa-icon ~ *");
     const swalBox = document.querySelector(".sweet-alert");
     if (swalBox && (swalBox.classList.contains("visible") || swalBox.offsetParent !== null)) {
       const p = swalBox.querySelector("p, .sa-content, h2");
@@ -195,35 +194,71 @@
       }
     }
 
-    // 2) Caixa de ERRO vermelha.
+    // 2) Caixa de ERRO vermelha (.alert-error / .alert-danger).
     const erro = document.querySelector(".alert.alert-error, .alert-error, .alert.alert-danger");
     if (erro) {
-      const li = erro.querySelector("ul li");
-      const h4 = erro.querySelector(".alert-heading, h4");
-      const detalhe = li ? CC.limpar(li.textContent) : "";
-      const titulo = h4 ? CC.limpar(h4.textContent) : "";
-      const msg = detalhe || titulo || "Não foi possível informar o ensaio.";
-      return { pronto: true, status: false, message: msg };
+      return { pronto: true, status: false, message: textoDoAlerta(erro) || "Não foi possível informar o ensaio." };
     }
 
-    // 3) SUCESSO — caixa verde (.alert-success / .alert-info / texto "sucesso").
+    // 3) Caixa de AVISO amarela (.alert-warning) — no ensaio, o Inmetro usa
+    //    este box para erros IMPEDITIVOS (ex.: "veículo possui histórico de
+    //    ensaio em Banco de rolos e deve passar por Banco de rolos"). O app
+    //    antigo devolvia a mensagem crua; aqui devolvemos a mensagem LIMPA
+    //    (sem o "×" nem o link "Clique aqui") como erro específico.
+    const aviso = document.querySelector(".alert.alert-warning, .alert-warning");
+    if (aviso) {
+      const msg = textoDoAlerta(aviso);
+      // Só trata como erro se houver mensagem (evita um warning vazio/decorativo).
+      if (msg) return { pronto: true, status: false, message: msg };
+    }
+
+    // 4) SUCESSO — caixa verde (.alert-success / .alert-info / texto "sucesso").
     const ok = acharAlertaSucesso();
     if (ok) {
-      const h4 = ok.querySelector(".alert-heading, h4");
-      const li = ok.querySelector("ul li");
-      let texto = CC.limpar((h4 && h4.textContent) || (li && li.textContent) || ok.textContent || "");
-      texto = texto.replace(/^×\s*/, "").trim();
+      let texto = textoDoAlerta(ok);
       return { pronto: true, status: true, message: texto || "Ensaio informado com sucesso." };
     }
 
     return { pronto: false };
   }
 
+  /**
+   * Extrai a mensagem de um box de alerta (.alert) de forma LIMPA:
+   *  - prefere o <li> (mensagem específica) ou o .alert-heading/<h4> (título);
+   *  - remove o "×" do botão fechar;
+   *  - remove o texto de links de AÇÃO dentro da mensagem (ex.: "Clique aqui"),
+   *    que não fazem parte da mensagem em si;
+   *  - normaliza espaços/quebras de linha.
+   */
+  function textoDoAlerta(box) {
+    const alvo =
+      box.querySelector("ul li") ||
+      box.querySelector(".alert-heading") ||
+      box.querySelector("h4") ||
+      box;
+
+    // Clona para poder remover o botão de fechar e os links sem afetar a página.
+    const clone = alvo.cloneNode(true);
+    clone.querySelectorAll("a.close, .close").forEach((el) => el.remove());
+    // Links de ação dentro da mensagem (ex.: "Clique aqui") não são a mensagem.
+    clone.querySelectorAll("a").forEach((el) => el.remove());
+
+    let texto = CC.limpar(clone.textContent || "");
+    texto = texto.replace(/^×\s*/, "").trim();
+    // Remove sobras comuns de instrução de ação.
+    texto = texto.replace(/\s*clique aqui\.?\s*$/i, "").trim();
+    return texto;
+  }
+
   function acharAlertaSucesso() {
     const porClasse = document.querySelector(".alert-success, .alert.alert-info");
     if (porClasse) return porClasse;
     for (const el of document.querySelectorAll(".alert")) {
-      if (el.classList.contains("alert-error") || el.classList.contains("alert-danger")) continue;
+      if (
+        el.classList.contains("alert-error") ||
+        el.classList.contains("alert-danger") ||
+        el.classList.contains("alert-warning")
+      ) continue;
       if (/sucesso/i.test(el.textContent || "")) return el;
     }
     return null;

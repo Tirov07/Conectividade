@@ -375,3 +375,70 @@ public class InformarSelagemResposta
     [XmlElement("Message")]
     public string Message { get; set; } = "";
 }
+
+// ===========================================================================
+// OPERAÇÃO 5 — INFORMAR ENSAIO (ESCRITA)
+// ===========================================================================
+// Informa o resultado/laudo do ensaio de uma selagem já existente (identificada
+// pelo Protocolo). Fluxo mapeado a partir do app antigo (Servicos/InformarEnsaio.vb):
+//   Etapa 1: busca pelo Protocolo (campo CrServicoProtocoloNrProtocolo) -> Buscar
+//   Etapa 2: marca o radio, marca o checkbox de confirmar selagem, preenche
+//            Data do laudo, Vel. máxima, seleciona o Padrão utilizado -> Salvar
+// Só PRODUÇÃO (como a Op.3), então roda em MODO SEGURO por padrão.
+// O NumeroGRU / emitir GRU NÃO fazem parte desta operação (é a Op.4 separada).
+
+// ---- ENVIO (C:\sga\req) ---------------------------------------------------
+
+[XmlRoot("InformarEnsaioEnvio", Namespace = "www.canainfo.com.br")]
+public class InformarEnsaioEnvio
+{
+    [XmlElement("Operacao")] public int Operacao { get; set; }
+    [XmlElement("Url")] public string Url { get; set; } = "";
+    [XmlElement("UrlDownload")] public string UrlDownload { get; set; } = "";
+
+    [XmlElement("Selagem")] public InformarEnsaioSelagemDto Selagem { get; set; } = new();
+    [XmlElement("Ensaio")] public InformarEnsaioDto Ensaio { get; set; } = new();
+    [XmlElement("Veiculo")] public InformarEnsaioVeiculoDto Veiculo { get; set; } = new();
+}
+
+public class InformarEnsaioSelagemDto
+{
+    [XmlElement("Protocolo")] public string Protocolo { get; set; } = "";
+}
+
+public class InformarEnsaioDto
+{
+    [XmlElement("DataEnsaio")] public string DataEnsaio { get; set; } = "";
+    [XmlElement("NumeroGRU")] public string NumeroGRU { get; set; } = "";
+    [XmlElement("PadraoUtilizado")] public string PadraoUtilizado { get; set; } = "";
+    [XmlElement("VelMaxEnsaio")] public string VelMaxEnsaio { get; set; } = "";
+}
+
+public class InformarEnsaioVeiculoDto
+{
+    [XmlElement("Placa")] public string Placa { get; set; } = "";
+    [XmlElement("Renavam")] public string Renavam { get; set; } = "";
+}
+
+// ---- RETORNO da Op. 5 (C:\sga\resp) ---------------------------------------
+// A DLL legada (LoadRespInformarEnsaio) só lê STATUS + Message. Portanto o
+// retorno tem apenas esses dois campos (STATUS "True"/"False" maiúsculo).
+// NÃO replicamos a mensagem genérica do app antigo: o host devolve mensagens
+// ESPECÍFICAS por tipo de erro (como fizemos na Op.3), sempre em MAIÚSCULAS.
+
+[XmlRoot("InformarEnsaioResposta", Namespace = "www.canainfo.com.br")]
+public class InformarEnsaioResposta
+{
+    [XmlIgnore]
+    public bool Status { get; set; }
+
+    [XmlElement("STATUS")]
+    public string StatusTexto
+    {
+        get => Status ? "True" : "False";
+        set => Status = value?.Trim().Equals("true", StringComparison.OrdinalIgnoreCase) ?? false;
+    }
+
+    [XmlElement("Message")]
+    public string Message { get; set; } = "";
+}

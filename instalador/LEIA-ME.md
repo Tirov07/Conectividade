@@ -3,6 +3,21 @@
 Automatiza a instalação da **extensão** + **native host** nas máquinas dos
 clientes, para a fase de testes.
 
+## Como gerar o pacote para levar ao cliente (faça na SUA máquina)
+
+Você NÃO precisa levar a pasta do projeto para o cliente. Rode:
+
+```
+instalador\Gerar-Pacote-Instalacao.bat
+```
+
+Ele compila o `.exe`, monta uma pasta enxuta `instalador\dist\` (só com o
+`ConectividadeHost.exe`, a pasta `extension\`, o `Instalar-Conectividade.bat` e
+um `LEIA-ME.txt`) e gera o `ConectividadeCanada-Instalador.zip`.
+
+**Leve só esse ZIP** para o cliente, descompacte e rode o `.bat` de dentro dele.
+(O `.exe` empacotado é o que você compilou na sua máquina.)
+
 ## O que o instalador faz
 
 `Instalar-Conectividade.bat` (duplo-clique):

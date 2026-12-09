@@ -1,28 +1,39 @@
 /*
- * overlay.js — Indicador visual "processando" da Conectividade Canadá.
+ * overlay.js — COVER de tela cheia da Conectividade Canadá.
  *
- * Mostra um painel flutuante na aba do Cronotacógrafo enquanto a extensão
- * trabalha (consulta, informar selagem, informar ensaio), para o cliente ver
- * que ALGO está acontecendo e não achar que o SGA travou.
+ * Enquanto a extensão trabalha (consulta / informar selagem / informar ensaio),
+ * cobre TODA a aba do Cronotacógrafo com um painel da Canadá, para o cliente:
+ *   - NÃO ver a extensão mexendo no site (campos sendo preenchidos, navegação);
+ *   - ver claramente que algo está acontecendo ("Consultando…", "Informando…").
  *
  * Exposto em window.CCUI:
- *   CCUI.mostrar(titulo, subtitulo)  -> abre/atualiza o painel
- *   CCUI.atualizar(titulo, subtitulo)-> troca os textos
- *   CCUI.sucesso(msg) / CCUI.erro(msg) -> estado final (some sozinho em ~2.5s)
- *   CCUI.esconder()                  -> remove o painel
+ *   CCUI.mostrar(titulo, subtitulo)   -> abre/atualiza o cover
+ *   CCUI.atualizar(titulo, subtitulo) -> troca os textos
+ *   CCUI.sucesso(msg)  -> estado final OK (some sozinho em ~2.2s)
+ *   CCUI.erro(msg)     -> estado final erro (some sozinho em ~3.5s)
+ *   CCUI.esconder()    -> remove o cover
  *
- * Sem libs externas (CSP). Tudo via DOM + CSS inline.
+ * Sem libs externas nem arquivos (CSP-safe): logo desenhada em SVG inline.
  */
 (() => {
   "use strict";
-  if (window.CCUI) return; // já injetado
+  if (window.CCUI) return;
 
-  const ID = "__cc_overlay__";
+  const ID = "__cc_cover__";
   const VERMELHO = "#c01722";
+  const VERMELHO_ESC = "#9b0f18";
 
-  function el() {
-    return document.getElementById(ID);
-  }
+  // Símbolo (folha estilizada) + nome, em SVG — não depende de nenhum arquivo.
+  const LOGO_SVG = `
+    <svg width="230" height="64" viewBox="0 0 230 64" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Canadá Informática">
+      <circle cx="30" cy="32" r="26" fill="#fff"/>
+      <circle cx="30" cy="32" r="26" stroke="${VERMELHO}" stroke-width="2.5"/>
+      <path fill="${VERMELHO}" d="M30 13l3.4 6.7 7.2-1.6-2.4 6.1 6 .8-4.7 4 3.3 5.2-6.6-1.1.2 6.1-3.6-3.6-3.6 3.6.2-6.1-6.6 1.1 3.3-5.2-4.7-4 6-.8-2.4-6.1 7.2 1.6z"/>
+      <text x="68" y="40" font-family="Segoe UI, Arial, sans-serif" font-size="25" font-weight="700" fill="#2b2b2b">Canadá</text>
+      <text x="68" y="40" font-family="Segoe UI, Arial, sans-serif" font-size="25" font-weight="700" fill="${VERMELHO}" dx="92">Info</text>
+    </svg>`;
+
+  function el() { return document.getElementById(ID); }
 
   function garantir() {
     let raiz = el();
@@ -30,70 +41,66 @@
 
     raiz = document.createElement("div");
     raiz.id = ID;
-    raiz.setAttribute("data-cc", "overlay");
     raiz.innerHTML = `
       <style>
         #${ID} {
-          position: fixed; top: 18px; right: 18px; z-index: 2147483647;
-          width: 300px; background: #fff; color: #1f2937;
-          font-family: "Segoe UI", system-ui, Arial, sans-serif;
-          border: 1px solid #eceef1; border-radius: 14px;
-          box-shadow: 0 10px 30px rgba(16,24,40,.18), 0 2px 8px rgba(16,24,40,.12);
-          overflow: hidden; animation: ccIn .25s ease;
+          position: fixed; inset: 0; z-index: 2147483647;
+          background: linear-gradient(160deg, #ffffff 0%, #fbeced 55%, #f6dadb 100%);
+          display: flex; flex-direction: column; align-items: center; justify-content: center;
+          gap: 26px; text-align: center;
+          font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+          color: #1f2937; animation: ccFade .2s ease;
+          -webkit-font-smoothing: antialiased;
         }
-        @keyframes ccIn { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
-        #${ID} .cc-top {
-          background: linear-gradient(135deg, ${VERMELHO}, #9b0f18);
-          color: #fff; padding: 10px 14px; display: flex; align-items: center; gap: 9px;
-          font-size: 12.5px; font-weight: 700; letter-spacing:.2px;
+        @keyframes ccFade { from { opacity: 0; } to { opacity: 1; } }
+        #${ID} .cc-faixa {
+          position: absolute; top: 0; left: 0; right: 0; height: 6px;
+          background: linear-gradient(90deg, ${VERMELHO}, ${VERMELHO_ESC});
         }
-        #${ID} .cc-top .cc-dot {
-          width: 8px; height: 8px; border-radius: 50%; background:#fff;
-          box-shadow: 0 0 0 0 rgba(255,255,255,.7); animation: ccPulse 1.4s infinite;
-        }
-        @keyframes ccPulse {
-          0% { box-shadow: 0 0 0 0 rgba(255,255,255,.6); }
-          70% { box-shadow: 0 0 0 8px rgba(255,255,255,0); }
-          100% { box-shadow: 0 0 0 0 rgba(255,255,255,0); }
-        }
-        #${ID} .cc-body { padding: 14px; display: flex; align-items: center; gap: 12px; }
+        #${ID} .cc-logo { margin-bottom: 4px; }
+        #${ID} .cc-spin-wrap { position: relative; width: 84px; height: 84px; }
         #${ID} .cc-spin {
-          width: 26px; height: 26px; flex: 0 0 26px; border-radius: 50%;
-          border: 3px solid #f0f0f3; border-top-color: ${VERMELHO};
-          animation: ccSpin .8s linear infinite;
+          width: 84px; height: 84px; border-radius: 50%;
+          border: 6px solid rgba(192,23,34,.15); border-top-color: ${VERMELHO};
+          animation: ccSpin .9s linear infinite;
         }
         @keyframes ccSpin { to { transform: rotate(360deg); } }
-        #${ID} .cc-texto { min-width: 0; }
-        #${ID} .cc-titulo { font-size: 13.5px; font-weight: 600; }
-        #${ID} .cc-sub { font-size: 12px; color: #6b7280; margin-top: 2px; word-break: break-word; }
-        #${ID} .cc-barra { height: 3px; background: #f0f0f3; overflow: hidden; }
-        #${ID} .cc-barra-i {
-          height: 100%; width: 40%;
-          background: linear-gradient(90deg, transparent, ${VERMELHO}, transparent);
-          animation: ccSlide 1.1s ease-in-out infinite;
+        #${ID} .cc-ico {
+          position: absolute; inset: 0; display: grid; place-items: center;
+          font-size: 34px; font-weight: 800; color: ${VERMELHO};
         }
-        @keyframes ccSlide { 0% { transform: translateX(-120%);} 100% { transform: translateX(320%);} }
+        #${ID} .cc-titulo { font-size: 26px; font-weight: 700; letter-spacing: .3px; }
+        #${ID} .cc-sub {
+          font-size: 16px; color: #5b636e; max-width: 520px; line-height: 1.4;
+          padding: 0 24px; word-break: break-word;
+        }
+        #${ID} .cc-rodape {
+          position: absolute; bottom: 20px; left: 0; right: 0;
+          font-size: 12px; color: #9aa1ab;
+        }
         /* estados finais */
-        #${ID}.cc-ok .cc-spin { border: 3px solid #dcfce7; border-top-color: #16a34a; animation: none; position: relative; }
-        #${ID}.cc-ok .cc-spin::after { content: "✓"; position:absolute; inset:0; display:grid; place-items:center; color:#16a34a; font-weight:700; font-size:15px; }
-        #${ID}.cc-ok .cc-top { background: linear-gradient(135deg,#16a34a,#15803d); }
-        #${ID}.cc-ok .cc-barra-i { animation: none; width:100%; background:#16a34a; }
-        #${ID}.cc-err .cc-spin { border: 3px solid #fde8e8; border-top-color:#e5484d; animation:none; position:relative; }
-        #${ID}.cc-err .cc-spin::after { content: "!"; position:absolute; inset:0; display:grid; place-items:center; color:#e5484d; font-weight:800; font-size:15px; }
-        #${ID}.cc-err .cc-top { background: linear-gradient(135deg,#e5484d,#b42318); }
-        #${ID}.cc-err .cc-barra-i { animation:none; width:100%; background:#e5484d; }
+        #${ID}.cc-ok { background: linear-gradient(160deg,#ffffff,#e9f9ef 60%,#d8f3e3); }
+        #${ID}.cc-ok .cc-faixa { background: linear-gradient(90deg,#16a34a,#15803d); }
+        #${ID}.cc-ok .cc-spin { border: 6px solid #d8f3e3; border-top-color:#16a34a; animation: none; }
+        #${ID}.cc-ok .cc-ico { color:#16a34a; }
+        #${ID}.cc-err { background: linear-gradient(160deg,#ffffff,#fdeeee 60%,#fbdcdc); }
+        #${ID}.cc-err .cc-faixa { background: linear-gradient(90deg,#e5484d,#b42318); }
+        #${ID}.cc-err .cc-spin { border: 6px solid #fbdcdc; border-top-color:#e5484d; animation: none; }
+        #${ID}.cc-err .cc-ico { color:#e5484d; }
       </style>
-      <div class="cc-top"><span class="cc-dot"></span><span class="cc-top-txt">Conectividade Canadá</span></div>
-      <div class="cc-body">
+      <div class="cc-faixa"></div>
+      <div class="cc-logo">${LOGO_SVG}</div>
+      <div class="cc-spin-wrap">
         <div class="cc-spin"></div>
-        <div class="cc-texto">
-          <div class="cc-titulo"></div>
-          <div class="cc-sub"></div>
-        </div>
+        <div class="cc-ico"></div>
       </div>
-      <div class="cc-barra"><div class="cc-barra-i"></div></div>
+      <div>
+        <div class="cc-titulo">Processando…</div>
+        <div class="cc-sub"></div>
+      </div>
+      <div class="cc-rodape">Conectividade Canadá · Cronotacógrafo / Inmetro</div>
     `;
-    (document.body || document.documentElement).appendChild(raiz);
+    (document.documentElement || document.body).appendChild(raiz);
     return raiz;
   }
 
@@ -106,11 +113,13 @@
     if (estado === "err") raiz.classList.add("cc-err");
     const t = raiz.querySelector(".cc-titulo");
     const s = raiz.querySelector(".cc-sub");
-    const top = raiz.querySelector(".cc-top-txt");
+    const ico = raiz.querySelector(".cc-ico");
     if (t && titulo != null) t.textContent = titulo;
     if (s) s.textContent = sub || "";
-    if (top) top.textContent = estado === "ok" ? "Concluído" : estado === "err" ? "Atenção" : "Conectividade Canadá";
+    if (ico) ico.textContent = estado === "ok" ? "✓" : estado === "err" ? "!" : "";
     if (timerAutoHide) { clearTimeout(timerAutoHide); timerAutoHide = null; }
+    // Trava a rolagem da página por baixo enquanto o cover está ativo.
+    try { document.documentElement.style.overflow = "hidden"; } catch (_) {}
   }
 
   window.CCUI = {
@@ -118,7 +127,7 @@
     atualizar(titulo, sub) { set(titulo, sub, null); },
     sucesso(msg) {
       set("Concluído", msg || "", "ok");
-      timerAutoHide = setTimeout(() => this.esconder(), 2500);
+      timerAutoHide = setTimeout(() => this.esconder(), 2200);
     },
     erro(msg) {
       set("Não foi possível concluir", msg || "", "err");
@@ -127,7 +136,26 @@
     esconder() {
       const raiz = el();
       if (raiz) raiz.remove();
+      try { document.documentElement.style.overflow = ""; } catch (_) {}
       if (timerAutoHide) { clearTimeout(timerAutoHide); timerAutoHide = null; }
     }
   };
+
+  // Auto-cobertura ANTECIPADA: se há uma operação em andamento (estado salvo
+  // no sessionStorage, que atravessa os recarregamentos de página), mostra o
+  // cover IMEDIATAMENTE ao injetar este script — assim o cliente NÃO vê o site
+  // "piscar" nem a extensão preenchendo campos entre uma etapa e outra.
+  try {
+    const emAndamento =
+      sessionStorage.getItem("__conectividade_consulta__") ||
+      sessionStorage.getItem("__conectividade_informar__") ||
+      sessionStorage.getItem("__conectividade_ensaio__");
+    if (emAndamento) {
+      let titulo = "Processando…";
+      if (sessionStorage.getItem("__conectividade_informar__")) titulo = "Informando selagem…";
+      else if (sessionStorage.getItem("__conectividade_ensaio__")) titulo = "Informando ensaio…";
+      else if (sessionStorage.getItem("__conectividade_consulta__")) titulo = "Consultando no Inmetro…";
+      window.CCUI.mostrar(titulo, "");
+    }
+  } catch (_) { /* ignore */ }
 })();

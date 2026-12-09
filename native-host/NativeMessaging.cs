@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using System.Threading.Tasks;
 
 namespace ConectividadeHost;
 
@@ -36,7 +37,16 @@ public static class NativeMessaging
         return doc.RootElement.Clone();
     }
 
-    /// <summary>Envia um objeto como mensagem JSON para o Chrome.</summary>
+    /// <summary>
+    /// Envia um objeto como mensagem JSON para o Chrome.
+    ///
+    /// IMPORTANTE: a escrita tem TIMEOUT. Se o Chrome parar de ler o stdout
+    /// (ex.: o service worker do MV3 hibernou mas o Chrome ainda não fechou o
+    /// pipe), o buffer do pipe enche e StdOut.Write BLOQUEIA para sempre,
+    /// segurando o WriteLock — o host fica vivo mas travado (só matando resolve).
+    /// Com timeout, a escrita falha de forma controlada (lança TimeoutException)
+    /// e o chamador trata (devolve erro ao SGA / encerra), em vez de pendurar.
+    /// </summary>
     public static void WriteMessage(object message)
     {
         var json = JsonSerializer.Serialize(message);
@@ -45,9 +55,24 @@ public static class NativeMessaging
 
         lock (WriteLock)
         {
-            StdOut.Write(lengthBytes, 0, 4);
-            StdOut.Write(payload, 0, payload.Length);
-            StdOut.Flush();
+            // Escreve numa task para poder aplicar timeout na escrita no pipe.
+            var tarefa = Task.Run(() =>
+            {
+                StdOut.Write(lengthBytes, 0, 4);
+                StdOut.Write(payload, 0, payload.Length);
+                StdOut.Flush();
+            });
+
+            if (!tarefa.Wait(TimeSpan.FromSeconds(10)))
+            {
+                // O Chrome não está drenando o stdout: canal morto/travado.
+                throw new TimeoutException(
+                    "Timeout ao escrever no stdout (Chrome não está lendo; canal possivelmente morto).");
+            }
+
+            // Propaga exceção real da escrita (ex.: pipe quebrado), se houver.
+            if (tarefa.IsFaulted && tarefa.Exception != null)
+                throw tarefa.Exception.GetBaseException();
         }
     }
 

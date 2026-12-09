@@ -326,14 +326,30 @@ public static class Program
         var id = Guid.NewGuid().ToString("N");
         Pendentes[id] = new PedidoPendente { ArquivoOrigem = "", Placa = placa };
 
-        NativeMessaging.WriteMessage(new
+        try
         {
-            tipo = "consultar_selagem",
-            id,
-            placa = placa ?? "",
-            chassi = chassi ?? "",
-            renavam = renavam ?? ""
-        });
+            NativeMessaging.WriteMessage(new
+            {
+                tipo = "consultar_selagem",
+                id,
+                placa = placa ?? "",
+                chassi = chassi ?? "",
+                renavam = renavam ?? ""
+            });
+        }
+        catch (Exception ex)
+        {
+            // Falha ao enviar à extensão (canal travado/morto): não trava — devolve
+            // erro e deixa o Chrome reiniciar o host na próxima conexão.
+            Log.Error($"Falha ao enviar consulta à extensão: {ex.Message}");
+            lock (RespostaLock) { SinalResposta = null; }
+            Pendentes.TryRemove(id, out _);
+            return new ResultadoConsulta
+            {
+                Status = false,
+                Message = "Não foi possível falar com a extensão do Chrome. Recarregue a extensão e tente novamente."
+            };
+        }
 
         bool respondeu = sinal.Wait(TimeSpan.FromSeconds(timeoutSeg));
 
@@ -396,6 +412,8 @@ public static class Program
         var id = Guid.NewGuid().ToString("N");
         Pendentes[id] = new PedidoPendente { ArquivoOrigem = caminho, Placa = envio.Veiculo.Placa };
 
+        try
+        {
         NativeMessaging.WriteMessage(new
         {
             tipo = "informar_selagem",
@@ -428,6 +446,19 @@ public static class Program
                 seloPlasticoCaixaSensor = (envio.Selagem.SeloPlasticoCaixaSensor ?? "").Trim()
             }
         });
+        }
+        catch (Exception ex)
+        {
+            Log.Error($"Falha ao enviar Op.3 à extensão: {ex.Message}");
+            lock (RespostaLock) { SinalResposta = null; }
+            Pendentes.TryRemove(id, out _);
+            GravarRespostaInformar(new InformarSelagemResposta
+            {
+                Status = false,
+                Message = "NÃO FOI POSSÍVEL FALAR COM A EXTENSÃO DO CHROME. RECARREGUE A EXTENSÃO E TENTE NOVAMENTE."
+            }, caminho);
+            return;
+        }
         Log.Info($"Op.3 pedido {id} enviado à extensão (plásticos={plasticos.Count}, adesivos={adesivos.Count}).");
 
         bool respondeu = sinal.Wait(TimeSpan.FromSeconds(120));
@@ -496,6 +527,8 @@ public static class Program
         var id = Guid.NewGuid().ToString("N");
         Pendentes[id] = new PedidoPendente { ArquivoOrigem = caminho, Placa = envio.Veiculo.Placa };
 
+        try
+        {
         NativeMessaging.WriteMessage(new
         {
             tipo = "informar_ensaio",
@@ -517,6 +550,19 @@ public static class Program
                 renavam = envio.Veiculo.Renavam
             }
         });
+        }
+        catch (Exception ex)
+        {
+            Log.Error($"Falha ao enviar Op.5 à extensão: {ex.Message}");
+            lock (RespostaLock) { SinalResposta = null; }
+            Pendentes.TryRemove(id, out _);
+            GravarRespostaEnsaio(new InformarEnsaioResposta
+            {
+                Status = false,
+                Message = "NÃO FOI POSSÍVEL FALAR COM A EXTENSÃO DO CHROME. RECARREGUE A EXTENSÃO E TENTE NOVAMENTE."
+            }, caminho);
+            return;
+        }
         Log.Info($"Op.5 pedido {id} enviado à extensão.");
 
         bool respondeu = sinal.Wait(TimeSpan.FromSeconds(120));

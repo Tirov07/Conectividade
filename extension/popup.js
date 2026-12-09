@@ -69,6 +69,13 @@ function setBadge(id, ok, textos) {
   if (rotulo) rotulo.textContent = ok ? textos.ok : textos.off;
 }
 
+// Mostra a versão da extensão no rodapé (lida do manifest).
+try {
+  const v = chrome.runtime.getManifest().version;
+  const el = document.getElementById("versao");
+  if (el && v) el.textContent = v;
+} catch { /* ignore */ }
+
 // Primeira carga.
 atualizarStatus();
 atualizarLote();

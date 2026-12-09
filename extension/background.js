@@ -201,9 +201,23 @@ async function atualizarProgressoLote(msg) {
     log("Falha ao atualizar badge:", e.message);
   }
 
-  // O progresso detalhado é exibido no POPUP da extensão (janelinha do ícone),
-  // que consulta `ultimoProgressoLote` via __pedir_progresso_lote. Não usamos
-  // mais overlay flutuante na página.
+  // 2) Repassa o progresso para a(s) aba(s) do Cronotacógrafo, para o OVERLAY
+  //    mostrar "Consultando lote … 14/36" + barra, e não piscar "Concluído" a
+  //    cada placa. Quando concluido=true, manda esconder o overlay do lote.
+  try {
+    const abas = await chrome.tabs.query({ url: `${BASE_URL}/*` });
+    for (const aba of abas) {
+      chrome.tabs.sendMessage(aba.id, {
+        acao: "lote_progresso",
+        atual, total, placa, concluido: !!concluido
+      }).catch(() => { /* aba sem content script ainda; ignora */ });
+    }
+  } catch (e) {
+    log("Falha ao repassar progresso do lote à aba:", e.message);
+  }
+
+  // O progresso detalhado também aparece no POPUP da extensão (janelinha do
+  // ícone), que consulta `ultimoProgressoLote` via __pedir_progresso_lote.
 }
 
 /**

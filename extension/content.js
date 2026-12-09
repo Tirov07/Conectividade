@@ -319,6 +319,15 @@
     const estado = lerEstado();
     if (!estado) return; // Nenhuma consulta em andamento.
 
+    // Indicador visual de "processando" enquanto a consulta anda (atravessa
+    // os recarregamentos das 3 etapas).
+    try {
+      if (window.CCUI) {
+        const alvo = estado.placa || estado.renavam || estado.chassi || "";
+        window.CCUI.mostrar("Consultando no Inmetro…", alvo ? `Placa/documento: ${alvo}` : "");
+      }
+    } catch (_) { /* ignore */ }
+
     if (!estaLogado()) {
       finalizar(estado, {
         status: false,
@@ -478,6 +487,17 @@
   /** Envia o resultado final pro background e limpa o estado. */
   function finalizar(estado, resultado) {
     limparEstado();
+    // Indicador visual (se o overlay estiver disponível): estado final.
+    try {
+      if (window.CCUI) {
+        if (resultado && resultado.status) {
+          window.CCUI.sucesso(`Consulta da placa ${estado.placa || ""} concluída.`);
+        } else {
+          window.CCUI.erro((resultado && resultado.message) || "Não foi possível consultar.");
+        }
+      }
+    } catch (_) { /* overlay é só visual; nunca quebra o fluxo */ }
+
     // O background está esperando a resposta do sendMessage que iniciou a
     // consulta; mas como houve navegação, respondemos por runtime.sendMessage
     // com o id da consulta pra ele casar.

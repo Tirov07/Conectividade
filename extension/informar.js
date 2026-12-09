@@ -337,6 +337,12 @@
 
   function finalizar(estado, resultado) {
     limpar();
+    try {
+      if (window.CCUI) {
+        if (resultado && resultado.status) window.CCUI.sucesso(resultado.message || "Selagem informada.");
+        else window.CCUI.erro((resultado && resultado.message) || "Não foi possível informar a selagem.");
+      }
+    } catch (_) { /* overlay é só visual */ }
     chrome.runtime.sendMessage({
       __conectividade_resultado: true,
       idConsulta: estado.idConsulta,
@@ -353,6 +359,13 @@
   async function processar() {
     const estado = ler();
     if (!estado || estado.__tipo !== "informar") return;
+
+    try {
+      if (window.CCUI) {
+        const pl = (estado.veiculo && estado.veiculo.placa) || "";
+        window.CCUI.mostrar("Informando selagem…", pl ? `Placa: ${pl}` : "");
+      }
+    } catch (_) { /* ignore */ }
 
     if (!CC.estaLogado()) {
       finalizar(estado, {

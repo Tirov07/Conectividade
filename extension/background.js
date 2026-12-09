@@ -79,6 +79,12 @@ async function onMensagemDoHost(msg) {
     return;
   }
 
+  if (msg.tipo === "informar_ensaio") {
+    const resultado = await informarEnsaio(msg);
+    responderHost({ tipo: "resultado_informar_ensaio", id: msg.id, ...resultado });
+    return;
+  }
+
   if (msg.tipo === "progresso_lote") {
     atualizarProgressoLote(msg);
     return;
@@ -127,6 +133,46 @@ async function informarSelagem(pedido) {
   } catch (e) {
     log("Erro ao informar selagem:", e.message);
     return { status: false, message: `Erro ao informar selagem: ${e.message}` };
+  }
+}
+
+/**
+ * Orquestra a operação 5 (informar ensaio). Mesma mecânica da Op.3: atravessa
+ * o recarregamento da busca pelo protocolo; a resposta volta via
+ * runtime.sendMessage do informar_ensaio.js com o id da operação.
+ */
+async function informarEnsaio(pedido) {
+  try {
+    const aba = await garantirAbaCronotacografo();
+
+    const resultado = await new Promise((resolve, reject) => {
+      const idConsulta = `e-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+
+      const timeout = setTimeout(() => {
+        pendentes.delete(idConsulta);
+        reject(new Error("Tempo esgotado ao informar o ensaio."));
+      }, 115000);
+
+      pendentes.set(idConsulta, { resolve, timeout });
+
+      enviarParaContentScript(aba.id, {
+        acao: "informar_ensaio",
+        idConsulta,
+        url: pedido.url,
+        selagem: pedido.selagem,
+        ensaio: pedido.ensaio,
+        veiculo: pedido.veiculo
+      }).catch((e) => {
+        clearTimeout(timeout);
+        pendentes.delete(idConsulta);
+        reject(e);
+      });
+    });
+
+    return resultado;
+  } catch (e) {
+    log("Erro ao informar ensaio:", e.message);
+    return { status: false, message: `Erro ao informar ensaio: ${e.message}` };
   }
 }
 

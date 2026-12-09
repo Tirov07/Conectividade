@@ -18,7 +18,7 @@
   "content_scripts": [
     {
       "matches": ["https://cronotacografo.rbmlq.gov.br/*"],
-      "js": ["util.js", "content.js", "informar.js"],
+      "js": ["util.js", "content.js", "informar.js", "informar_ensaio.js"],
       "run_at": "document_idle"
     }
   ],

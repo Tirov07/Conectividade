@@ -273,6 +273,10 @@ public static class Program
             {
                 ProcessarInformarSelagem(caminho);
             }
+            else if (rootTag == "InformarEnsaioEnvio" || operacao == 5)
+            {
+                ProcessarInformarEnsaio(caminho);
+            }
             else if (rootTag == "ConsultaSelagemEnvio" || operacao == 6)
             {
                 ProcessarSelagem(caminho);
@@ -470,6 +474,127 @@ public static class Program
         }
     }
 
+    // ---- Operação 5: informar ensaio (ESCRITA) ------------------------------
+    // Informa o laudo/resultado do ensaio de uma selagem existente (pelo
+    // Protocolo). Espelha a Op.3: envia o pedido à extensão, espera a resposta
+    // (modo seguro por padrão) e grava InformarEnsaioResposta (STATUS+Message).
+
+    private static void ProcessarInformarEnsaio(string caminho)
+    {
+        var envio = LerInformarEnsaio(caminho);
+        Log.Info($"Op.5 Informar Ensaio | Protocolo={envio.Selagem.Protocolo} Placa={envio.Veiculo.Placa} " +
+                 $"DataEnsaio={envio.Ensaio.DataEnsaio} VelMax={envio.Ensaio.VelMaxEnsaio} " +
+                 $"Padrao={envio.Ensaio.PadraoUtilizado} ({Path.GetFileName(caminho)})");
+
+        var sinal = new ManualResetEventSlim(false);
+        lock (RespostaLock)
+        {
+            RespostaBrutaAtual = null;
+            SinalResposta = sinal;
+        }
+
+        var id = Guid.NewGuid().ToString("N");
+        Pendentes[id] = new PedidoPendente { ArquivoOrigem = caminho, Placa = envio.Veiculo.Placa };
+
+        NativeMessaging.WriteMessage(new
+        {
+            tipo = "informar_ensaio",
+            id,
+            url = envio.Url,
+            selagem = new
+            {
+                protocolo = envio.Selagem.Protocolo
+            },
+            ensaio = new
+            {
+                dataEnsaio = envio.Ensaio.DataEnsaio,
+                velMax = envio.Ensaio.VelMaxEnsaio,
+                padraoUtilizado = envio.Ensaio.PadraoUtilizado
+            },
+            veiculo = new
+            {
+                placa = envio.Veiculo.Placa,
+                renavam = envio.Veiculo.Renavam
+            }
+        });
+        Log.Info($"Op.5 pedido {id} enviado à extensão.");
+
+        bool respondeu = sinal.Wait(TimeSpan.FromSeconds(120));
+
+        ResultadoConsulta r;
+        lock (RespostaLock)
+        {
+            SinalResposta = null;
+            r = RespostaBrutaAtual ?? new ResultadoConsulta
+            {
+                Status = false,
+                Message = "Tempo esgotado aguardando a resposta da informação de ensaio."
+            };
+        }
+        Pendentes.TryRemove(id, out _);
+        if (!respondeu) Log.Error($"Op.5 pedido {id} expirou sem resposta da extensão.");
+
+        // Retorno InformarEnsaioResposta: só STATUS + Message (em MAIÚSCULAS).
+        // A mensagem é a ESPECÍFICA que a extensão detectou (não a genérica do
+        // app antigo).
+        var resposta = new InformarEnsaioResposta
+        {
+            Status = r.Status,
+            Message = (r.Message ?? "").ToUpperInvariant()
+        };
+        GravarRespostaEnsaio(resposta, caminho);
+    }
+
+    private static void GravarRespostaEnsaio(InformarEnsaioResposta resposta, string caminhoOrigem)
+    {
+        var destino = Path.Combine(RespDir, Path.GetFileName(caminhoOrigem));
+        try
+        {
+            SerializarXml(typeof(InformarEnsaioResposta), resposta, destino);
+            Log.Info($"Resposta Op.5 gravada: {destino} (STATUS={resposta.Status} | {resposta.Message})");
+            try { File.Delete(caminhoOrigem); } catch { /* best-effort */ }
+        }
+        catch (Exception ex)
+        {
+            Log.Error($"Falha ao gravar resposta Op.5 '{destino}': {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// Lê o XML InformarEnsaioEnvio de forma tolerante ao formato legado do SGA.
+    /// </summary>
+    private static InformarEnsaioEnvio LerInformarEnsaio(string caminho)
+    {
+        var doc = new XmlDocument();
+        doc.Load(caminho);
+
+        string P(string nomeLocal)
+        {
+            var ns = doc.GetElementsByTagName(nomeLocal);
+            return ns.Count > 0 ? (ns[0]?.InnerText ?? "").Trim() : "";
+        }
+
+        return new InformarEnsaioEnvio
+        {
+            Operacao = 5,
+            Url = P("Url"),
+            UrlDownload = P("UrlDownload"),
+            Selagem = { Protocolo = P("Protocolo") },
+            Ensaio =
+            {
+                DataEnsaio = P("DataEnsaio"),
+                NumeroGRU = P("NumeroGRU"),
+                PadraoUtilizado = P("PadraoUtilizado"),
+                VelMaxEnsaio = P("VelMaxEnsaio")
+            },
+            Veiculo =
+            {
+                Placa = P("Placa"),
+                Renavam = P("Renavam")
+            }
+        };
+    }
+
     /// <summary>
     /// Lê o XML InformarSelagemEnvio de forma tolerante ao formato legado do SGA.
     /// </summary>
@@ -624,10 +749,12 @@ public static class Program
             return;
         }
 
-        // Aceita o resultado tanto das consultas (resultado_selagem) quanto da
-        // informação de selagem (resultado_informar) — o canal de resposta é o
-        // mesmo (sinaliza a thread que está esperando).
-        if (tipo != "resultado_selagem" && tipo != "resultado_informar") return;
+        // Aceita o resultado das consultas (resultado_selagem), da informação
+        // de selagem (resultado_informar) e da informação de ensaio
+        // (resultado_informar_ensaio) — o canal de resposta é o mesmo
+        // (sinaliza a thread que está esperando).
+        if (tipo != "resultado_selagem" && tipo != "resultado_informar"
+            && tipo != "resultado_informar_ensaio") return;
 
         var id = msg.GetProperty("id").GetString() ?? "";
         if (!Pendentes.ContainsKey(id))

@@ -356,6 +356,37 @@ function log(...args) {
   console.log("[Conectividade]", ...args);
 }
 
+// ---- Keep-alive do service worker (Manifest V3) -------------------------
+// No MV3 o Chrome MATA o service worker após ~30s de inatividade. Quando isso
+// acontece, a conexão com o native host cai e o host pode encerrar — aí, depois
+// de um tempo parado, o SGA grava um req e ninguém responde ("trava").
+// Para evitar: um alarme a cada 25s reacorda o service worker, garante que a
+// conexão nativa existe e manda um "keepalive" ao host (que ele ignora). Isso
+// mantém a ponte viva mesmo sem o cliente usar.
+const KEEPALIVE_ALARM = "conectividade-keepalive";
+
+function keepAlive() {
+  // Garante a conexão (reconecta se tiver caído).
+  const p = conectarNativeHost();
+  // Cutuca o host para manter o canal ativo (o host ignora "keepalive").
+  try {
+    if (p) p.postMessage({ tipo: "keepalive" });
+  } catch (e) {
+    log("Keepalive falhou (reconectando):", e.message);
+    porta = null;
+    conectarNativeHost();
+  }
+}
+
+try {
+  chrome.alarms.create(KEEPALIVE_ALARM, { periodInMinutes: 0.4 }); // ~24s
+  chrome.alarms.onAlarm.addListener((a) => {
+    if (a.name === KEEPALIVE_ALARM) keepAlive();
+  });
+} catch (e) {
+  log("Falha ao criar alarme de keep-alive:", e.message);
+}
+
 // Conecta assim que o service worker sobe.
 conectarNativeHost();
 

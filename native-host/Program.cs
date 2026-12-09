@@ -787,6 +787,12 @@ public static class Program
             return;
         }
 
+        // Keepalive: a extensão (MV3) manda isso a cada ~24s para manter o
+        // service worker vivo e a conexão ativa. O host só precisa ignorar
+        // (não é um resultado nem o pong). Sem isso, cairia no "id desconhecido".
+        if (tipo == "keepalive")
+            return;
+
         // Aceita o resultado das consultas (resultado_selagem), da informação
         // de selagem (resultado_informar) e da informação de ensaio
         // (resultado_informar_ensaio) — o canal de resposta é o mesmo

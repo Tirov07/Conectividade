@@ -103,6 +103,11 @@
           animation: ccSlide 1.15s ease-in-out infinite;
         }
         @keyframes ccSlide { 0% { transform: translateX(-130%) } 100% { transform: translateX(330%) } }
+        /* barra DETERMINADA (lote): cor sólida, largura = progresso */
+        #${ID} .cc-bar-i.cc-bar-det {
+          background: linear-gradient(90deg, ${VERMELHO}, #e23744) !important;
+          transition: width .35s ease;
+        }
 
         /* estados finais */
         #${ID}.cc-ok  .cc-top { background: linear-gradient(135deg,#16a34a,#15803d); }
@@ -155,10 +160,21 @@
   }
 
   window.CCUI = {
-    mostrar(titulo, sub) { set(titulo || "Processando…", sub, null); },
+    mostrar(titulo, sub) { barraIndeterminada(); set(titulo || "Processando…", sub, null); },
     atualizar(titulo, sub) { set(titulo, sub, null); },
-    sucesso(msg) { set("Concluído", msg || "", "ok"); timerAutoHide = setTimeout(() => this.esconder(), 2200); },
-    erro(msg) { set("Não foi possível concluir", msg || "", "err"); timerAutoHide = setTimeout(() => this.esconder(), 3500); },
+    /**
+     * Modo LOTE: mostra "Consultando lote" + contagem (14/36) + barra de
+     * progresso DETERMINADA. Não finaliza entre as placas.
+     */
+    progresso(atual, total, placa) {
+      const pct = total > 0 ? Math.round((atual / total) * 100) : 0;
+      const sub = (placa ? `Placa: ${placa}` : "") +
+        (placa ? "  ·  " : "") + `${atual}/${total} (${pct}%)`;
+      set("Consultando lote no Inmetro…", sub, null);
+      barraDeterminada(pct);
+    },
+    sucesso(msg) { barraIndeterminada(); set("Concluído", msg || "", "ok"); timerAutoHide = setTimeout(() => this.esconder(), 2200); },
+    erro(msg) { barraIndeterminada(); set("Não foi possível concluir", msg || "", "err"); timerAutoHide = setTimeout(() => this.esconder(), 3500); },
     esconder() {
       const raiz = el();
       if (raiz) raiz.remove();
@@ -166,6 +182,22 @@
       if (timerAutoHide) { clearTimeout(timerAutoHide); timerAutoHide = null; }
     }
   };
+
+  // Alterna a barra entre indeterminada (animada) e determinada (largura = %).
+  function barraIndeterminada() {
+    const b = el() && el().querySelector(".cc-bar-i");
+    if (!b) return;
+    b.style.animation = "";
+    b.style.width = "";
+    b.classList.remove("cc-bar-det");
+  }
+  function barraDeterminada(pct) {
+    const b = garantir().querySelector(".cc-bar-i");
+    if (!b) return;
+    b.classList.add("cc-bar-det");
+    b.style.animation = "none";
+    b.style.width = Math.max(0, Math.min(100, pct)) + "%";
+  }
 
   // Auto-cobertura ANTECIPADA: se há operação em andamento (estado no
   // sessionStorage, que atravessa os recarregamentos), cobre imediatamente ao

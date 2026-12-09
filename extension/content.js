@@ -320,11 +320,23 @@
     if (!estado) return; // Nenhuma consulta em andamento.
 
     // Indicador visual de "processando" enquanto a consulta anda (atravessa
-    // os recarregamentos das 3 etapas).
+    // os recarregamentos das 3 etapas). Se houver um LOTE em andamento (o
+    // service worker guarda o progresso), mostramos o progresso do lote em vez
+    // da mensagem de placa única — e NÃO piscamos "Concluído" entre placas.
     try {
       if (window.CCUI) {
         const alvo = estado.placa || estado.renavam || estado.chassi || "";
         window.CCUI.mostrar("Consultando no Inmetro…", alvo ? `Placa/documento: ${alvo}` : "");
+        // Pergunta ao background se há lote ativo (persiste entre recarregamentos).
+        chrome.runtime.sendMessage({ __pedir_progresso_lote: true }, (resp) => {
+          try {
+            const p = resp && resp.progresso;
+            if (p && window.CCUI) {
+              window.__cc_emLote = true;
+              window.CCUI.progresso(p.atual, p.total, p.placa || "");
+            }
+          } catch (_) { /* ignore */ }
+        });
       }
     } catch (_) { /* ignore */ }
 
@@ -488,8 +500,11 @@
   function finalizar(estado, resultado) {
     limparEstado();
     // Indicador visual (se o overlay estiver disponível): estado final.
+    // EXCEÇÃO: num LOTE, NÃO mostramos sucesso/erro a cada placa — o overlay
+    // fica no modo "Consultando lote … X/Y" e só finaliza quando o lote acaba
+    // (mensagem lote_progresso com concluido=true).
     try {
-      if (window.CCUI) {
+      if (window.CCUI && !window.__cc_emLote) {
         if (resultado && resultado.status) {
           window.CCUI.sucesso(`Consulta da placa ${estado.placa || ""} concluída.`);
         } else {
@@ -511,6 +526,21 @@
   // ---- Entrada: mensagens do background + auto-processamento --------------
 
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+    // Progresso de LOTE (Op.13): atualiza o overlay com "14/36" + barra e marca
+    // que estamos num lote (para não piscar "Concluído" a cada placa).
+    if (msg && msg.acao === "lote_progresso") {
+      try {
+        if (msg.concluido) {
+          window.__cc_emLote = false;
+          if (window.CCUI) window.CCUI.sucesso("Consulta de lote finalizada.");
+        } else {
+          window.__cc_emLote = true;
+          if (window.CCUI) window.CCUI.progresso(msg.atual, msg.total, msg.placa || "");
+        }
+      } catch (_) { /* overlay é só visual */ }
+      return; // não precisa de resposta
+    }
+
     if (msg && msg.acao === "consultar_selagem") {
       // Inicia uma consulta nova nesta aba.
       const estado = {

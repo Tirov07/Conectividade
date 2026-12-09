@@ -19,6 +19,12 @@
   "use strict";
   if (window.CCUI) return;
 
+  // Marca de versão: aparece no Console (F12) da aba do Cronotacógrafo.
+  // Serve para CONFIRMAR que o Chrome carregou a versão NOVA do overlay
+  // (fullscreen). Se não aparecer "overlay v2 (fullscreen)", a extensão ainda
+  // está com a versão antiga em cache -> remover e recarregar.
+  try { console.log("[Conectividade] overlay v2 (fullscreen) carregado"); } catch (_) {}
+
   const ID = "__cc_cover__";
   const VERMELHO = "#c01722";
   const VERMELHO_ESC = "#9b0f18";
@@ -44,13 +50,21 @@
     raiz.innerHTML = `
       <style>
         #${ID} {
-          position: fixed; inset: 0; z-index: 2147483647;
-          background: linear-gradient(160deg, #ffffff 0%, #fbeced 55%, #f6dadb 100%);
-          display: flex; flex-direction: column; align-items: center; justify-content: center;
-          gap: 26px; text-align: center;
-          font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
-          color: #1f2937; animation: ccFade .2s ease;
+          position: fixed !important;
+          top: 0 !important; left: 0 !important; right: 0 !important; bottom: 0 !important;
+          width: 100vw !important; height: 100vh !important;
+          max-width: none !important; max-height: none !important;
+          min-width: 0 !important; min-height: 0 !important;
+          margin: 0 !important; padding: 0 !important;
+          z-index: 2147483647 !important;
+          background: linear-gradient(160deg, #ffffff 0%, #fbeced 55%, #f6dadb 100%) !important;
+          display: flex !important; flex-direction: column !important;
+          align-items: center !important; justify-content: center !important;
+          gap: 26px !important; text-align: center !important;
+          font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif !important;
+          color: #1f2937 !important; animation: ccFade .2s ease !important;
           -webkit-font-smoothing: antialiased;
+          box-sizing: border-box !important;
         }
         @keyframes ccFade { from { opacity: 0; } to { opacity: 1; } }
         #${ID} .cc-faixa {

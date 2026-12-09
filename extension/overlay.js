@@ -23,7 +23,11 @@
   // Serve para CONFIRMAR que o Chrome carregou a versão NOVA do overlay
   // (fullscreen). Se não aparecer "overlay v2 (fullscreen)", a extensão ainda
   // está com a versão antiga em cache -> remover e recarregar.
-  try { console.log("[Conectividade] overlay v2 (fullscreen) carregado"); } catch (_) {}
+  try {
+    const _v = (chrome && chrome.runtime && chrome.runtime.getManifest)
+      ? chrome.runtime.getManifest().version : "?";
+    console.log("[Conectividade] overlay fullscreen carregado · v" + _v);
+  } catch (_) {}
 
   const ID = "__cc_cover__";
   const VERMELHO = "#c01722";

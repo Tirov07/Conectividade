@@ -26,6 +26,10 @@ namespace ConectividadeHost;
 public static class Program
 {
     // Pastas padrão. Podem ser sobrescritas por variáveis de ambiente
+    // Versão do host (acompanha a versão da extensão). Atualize junto com o
+    // manifest.json ao liberar uma nova build.
+    private const string VersaoHost = "0.2.0";
+
     // CONECT_REQ_DIR / CONECT_RESP_DIR (útil para testes).
     private static readonly string ReqDir =
         Environment.GetEnvironmentVariable("CONECT_REQ_DIR") ?? @"C:\sga\req";
@@ -69,7 +73,7 @@ public static class Program
 
     public static void Main()
     {
-        Log.Info($"Native host iniciado. REQ={ReqDir} RESP={RespDir}");
+        Log.Info($"Native host iniciado. v{VersaoHost} REQ={ReqDir} RESP={RespDir}");
 
         Directory.CreateDirectory(ReqDir);
         Directory.CreateDirectory(RespDir);

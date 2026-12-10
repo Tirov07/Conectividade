@@ -28,7 +28,7 @@ public static class Program
     // Pastas padrão. Podem ser sobrescritas por variáveis de ambiente
     // Versão do host (acompanha a versão da extensão). Atualize junto com o
     // manifest.json ao liberar uma nova build.
-    private const string VersaoHost = "0.6.1";
+    private const string VersaoHost = "0.6.2";
 
     // CONECT_REQ_DIR / CONECT_RESP_DIR (útil para testes).
     private static readonly string ReqDir =
@@ -244,9 +244,17 @@ public static class Program
 
         // Ignora eventos "fantasma" logo após um processamento (o próprio
         // delete/escrita gera um evento Changed atrasado para o mesmo nome).
+        // MAS só suprimimos se o arquivo NÃO existe mais no disco: esse é o
+        // caso do fantasma do delete. Se o arquivo EXISTE dentro do período de
+        // graça, é um req NOVO e legítimo que o SGA acabou de gravar com o mesmo
+        // nome — caso típico do encadeamento Op.17 -> Op.13 (o SGA grava a 13
+        // logo após receber a resposta da 17, no mesmo arquivo do usuário).
+        // Suprimir aqui faria o host DESCARTAR a Op.13. Por isso: só ignora
+        // fantasma quando o arquivo sumiu.
         var agora = DateTime.UtcNow;
         if (ProcessadosRecentemente.TryGetValue(caminho, out var quando)
-            && agora - quando < PeriodoDeGraca)
+            && agora - quando < PeriodoDeGraca
+            && !File.Exists(caminho))
         {
             return;
         }

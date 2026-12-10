@@ -374,6 +374,7 @@ chrome.runtime.onMessage.addListener((msg) => {
         dados: msg.dados,
         message: msg.message || "",
         naoEncontrado: !!msg.naoEncontrado,
+        naoLogado: !!msg.naoLogado,
         protocolo: msg.protocolo || "",
         situacao: msg.situacao || ""
       });

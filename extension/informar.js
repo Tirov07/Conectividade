@@ -24,10 +24,11 @@
 (() => {
   "use strict";
 
-  // 🔒 INTERRUPTOR DE SEGURANÇA.
-  // false = preenche a tela e PARA (operador confere e clica Enviar).
-  // true  = clica "Enviar" automaticamente (só ligar após validar MUITO).
-  const ENVIAR_AUTOMATICO = false;
+  // Envio da selagem.
+  // true  = envia automaticamente (clica "Enviar") — comportamento de produção.
+  // false = preenche a tela e PARA (modo seguro, para depuração).
+  // ⚠️ true grava selagem OFICIAL no Inmetro e consome a GRU real.
+  const ENVIAR_AUTOMATICO = true;
 
   const CC = window.CC;
   const CHAVE = "__conectividade_informar__";

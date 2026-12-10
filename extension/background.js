@@ -26,6 +26,17 @@ const URL_INFORMAR_SELAGEM = `${BASE_URL}/selagens/informar`;
 const URL_ENSAIO_PADRAO = `${BASE_URL}/ensaios/informar`;
 const URL_CONSULTA_VEICULO = `${BASE_URL}/veiculos/consultar`;
 
+// Trazer o Chrome/aba para frente ao iniciar uma operação?
+//  false (padrão) = a consulta roda EM SEGUNDO PLANO na aba do cronotacógrafo,
+//                   sem roubar o foco — você pode deixar consultando numa guia
+//                   e continuar usando outra/outro programa.
+//  true           = foca a aba e traz a janela para frente (mostra o overlay
+//                   "Consultando…" — comportamento antigo).
+// Observação: quando NÃO há aba do cronotacógrafo aberta, abrimos uma nova.
+// Nesse caso de 1ª abertura ela pode aparecer (o Chrome costuma focar aba nova);
+// mas, reusando uma aba já aberta (o caso normal), nunca roubamos o foco.
+const TRAZER_PARA_FRENTE = false;
+
 let porta = null; // conexão persistente com o native host
 
 // Consultas em andamento, aguardando o content.js terminar as 3 etapas.
@@ -295,10 +306,12 @@ async function consultarVeiculoDocumento(pedido) {
     const idConsulta = `v-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
     const promessa = new Promise((resolve, reject) => {
+      // Pode percorrer MUITAS páginas (ex.: 218 veículos = 11 páginas), então
+      // damos um tempo generoso. Fica abaixo do timeout do host (175s).
       const timeout = setTimeout(() => {
         pendentes.delete(idConsulta);
         reject(new Error("Tempo esgotado aguardando a consulta de veículos por documento."));
-      }, 85000);
+      }, 170000);
       pendentes.set(idConsulta, { resolve, timeout });
     });
 
@@ -333,8 +346,8 @@ async function garantirAbaCronotacografo() {
   // Nenhuma aba aberta — abre uma no domínio (o prepararAbaParaTarefa depois
   // navega para a URL da operação e espera carregar). Se a sessão não estiver
   // logada, o site redireciona pro login e o content.js devolve STATUS=false.
-  log(`[tempo] NENHUMA aba aberta — abrindo nova`);
-  const nova = await chrome.tabs.create({ url: URL_CONSULTA_SELAGEM, active: true });
+  log(`[tempo] NENHUMA aba aberta — abrindo nova (active=${TRAZER_PARA_FRENTE})`);
+  const nova = await chrome.tabs.create({ url: URL_CONSULTA_SELAGEM, active: TRAZER_PARA_FRENTE });
   return nova;
 }
 
@@ -403,7 +416,9 @@ async function prepararAbaParaTarefa(urlAlvo, tarefa) {
   // início da operação, garantindo um content.js "fresco" e no estado certo.
   log(`[tarefa] registrada p/ aba ${aba.id} (${tarefa.acao}); navegando para ${urlAlvo}`);
   try {
-    await chrome.tabs.update(aba.id, { url: urlAlvo, active: true });
+    // active: só ativa a aba se TRAZER_PARA_FRENTE. Em segundo plano, navegamos
+    // a aba SEM torná-la ativa (o usuário continua na aba/app atual).
+    await chrome.tabs.update(aba.id, { url: urlAlvo, active: TRAZER_PARA_FRENTE });
   } catch (e) {
     log("Falha ao navegar a aba para a URL alvo:", e.message);
   }
@@ -414,7 +429,7 @@ async function prepararAbaParaTarefa(urlAlvo, tarefa) {
     const atual = await chrome.tabs.get(aba.id);
     log(`[tarefa] aba ${aba.id} carregou em ${atual.url}`);
   } catch (_) { /* ignore */ }
-  await trazerParaFrente(aba);
+  if (TRAZER_PARA_FRENTE) await trazerParaFrente(aba);
   return aba;
 }
 

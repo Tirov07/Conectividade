@@ -407,8 +407,8 @@ function log(...args) {
 const KEEPALIVE_ALARM = "conectividade-keepalive";
 
 function keepAlive() {
-  // Garante a conexão (reconecta se tiver caído). Manter a porta aberta é o
-  // que segura o service worker vivo.
+  // Garante a conexão (reconecta se tiver caído). Manter a conexão nativa
+  // aberta é o que segura o service worker vivo no MV3.
   const p = conectarNativeHost();
   try {
     if (p) p.postMessage({ tipo: "keepalive" });
@@ -419,14 +419,29 @@ function keepAlive() {
   }
 }
 
-// (1) Ping interno FREQUENTE: enquanto o worker está rodando, um setInterval
-// curto manda keepalive pela porta. Isso, somado à conexão nativa sempre
-// aberta, mantém o worker vivo de forma estável. (setInterval sozinho não
-// "ressuscita" o worker, por isso temos também o alarme abaixo.)
-setInterval(keepAlive, 20000); // 20s
+// (1) RECONEXÃO CÍCLICA PREVENTIVA (a técnica mais eficaz no MV3): o Chrome
+// mata o worker após ~30s SEM um evento de porta. Para evitar, a cada ~25s
+// fechamos e reabrimos a conexão nativa de propósito — cada reconexão conta
+// como "atividade" e renova o ciclo de vida, mantendo o worker vivo de forma
+// contínua. (A reabertura reinicia o host, que é leve e relê o req pendente.)
+setInterval(() => {
+  // NÃO reconectar se há uma operação em andamento (consulta/lote/informar) —
+  // derrubar a porta no meio mataria o host durante o processamento.
+  if (pendentes && pendentes.size > 0) {
+    keepAlive();
+    return;
+  }
+  try {
+    if (porta) { porta.disconnect(); porta = null; }
+  } catch (_) { porta = null; }
+  conectarNativeHost();
+}, 25000); // 25s — abaixo do limite de 30s do MV3
 
-// (2) Alarme: o chrome.alarms REACORDA o worker mesmo se ele tiver morrido.
-// Mínimo confiável no MV3 é ~1 min; valores menores podem ser ignorados.
+// Ping leve mais frequente como reforço enquanto o worker está vivo.
+setInterval(keepAlive, 15000); // 15s
+
+// (2) Alarme: rede de segurança — o chrome.alarms REACORDA o worker mesmo que
+// ele tenha morrido (ex.: após hibernação do PC). Mínimo confiável ~1 min.
 try {
   chrome.alarms.create(KEEPALIVE_ALARM, { periodInMinutes: 1 });
   chrome.alarms.onAlarm.addListener((a) => {

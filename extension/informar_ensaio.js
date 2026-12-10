@@ -28,10 +28,11 @@
 (() => {
   "use strict";
 
-  // 🔒 INTERRUPTOR DE SEGURANÇA.
-  // false = preenche a tela e PARA (operador confere e clica "Salvar").
-  // true  = clica "Salvar" automaticamente (só ligar após validar MUITO).
-  const SALVAR_AUTOMATICO = false;
+  // Salvamento do ensaio.
+  // true  = salva automaticamente (clica "Salvar") — comportamento de produção.
+  // false = preenche a tela e PARA (modo seguro, para depuração).
+  // ⚠️ true grava o laudo do ensaio OFICIAL no Inmetro.
+  const SALVAR_AUTOMATICO = true;
 
   const CC = window.CC;
   const CHAVE = "__conectividade_ensaio__";

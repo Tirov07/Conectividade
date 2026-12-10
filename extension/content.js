@@ -77,10 +77,17 @@
 
   // ---- Detecção de login --------------------------------------------------
 
-  /** Se não houver sessão logada, o site mostra a tela de login. */
+  /**
+   * Se não houver sessão logada, o site mostra a tela de login.
+   * Usa a detecção central (CC.estaLogado), que trata tela de login /
+   * captcha / sessão expirada de forma robusta. Fallback local só por garantia.
+   */
   function estaLogado() {
-    // A navbar do usuário logado traz o bloco .user-info com o PAC.
-    return !!document.querySelector(".user-info, #header-nav");
+    if (window.CC && typeof window.CC.estaLogado === "function") {
+      return window.CC.estaLogado();
+    }
+    // Fallback (não deveria ser usado): prova positiva de sessão.
+    return !!document.querySelector('a[href*="/usuarios/logout"]');
   }
 
   // ---- Etapa 1: busca -----------------------------------------------------

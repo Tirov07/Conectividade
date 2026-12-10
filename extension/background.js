@@ -24,6 +24,7 @@ const BASE_URL = "https://cronotacografo.rbmlq.gov.br";
 const URL_CONSULTA_SELAGEM = `${BASE_URL}/selagens/consultar`;
 const URL_INFORMAR_SELAGEM = `${BASE_URL}/selagens/informar`;
 const URL_ENSAIO_PADRAO = `${BASE_URL}/ensaios/informar`;
+const URL_CONSULTA_VEICULO = `${BASE_URL}/veiculos/consultar`;
 
 let porta = null; // conexão persistente com o native host
 
@@ -101,6 +102,13 @@ async function onMensagemDoHost(msg) {
   if (msg.tipo === "informar_ensaio") {
     const resultado = await informarEnsaio(msg);
     responderHost({ tipo: "resultado_informar_ensaio", id: msg.id, ...resultado });
+    return;
+  }
+
+  if (msg.tipo === "consultar_veiculo_documento") {
+    const resultado = await consultarVeiculoDocumento(msg);
+    responderHost({ tipo: "resultado_veiculo_documento", id: msg.id, ...resultado });
+    log(`[host] consulta por documento ${msg.id} concluída; porta ${porta ? "VIVA" : "NULA"}`);
     return;
   }
 
@@ -272,6 +280,39 @@ async function consultarSelagem(pedido) {
       status: false,
       message: `Erro ao consultar no navegador: ${e.message}`
     };
+  }
+}
+
+/**
+ * Operação 17: consulta os veículos (placas) de um proprietário pelo CNPJ/CPF,
+ * na tela /veiculos/consultar do Inmetro. Mesma mecânica das outras operações:
+ * registra a Promise do idConsulta, prepara a aba na URL alvo e o content.js
+ * (veiculos.js) pega a tarefa, preenche o documento, busca e devolve a lista de
+ * veículos por runtime.sendMessage.
+ */
+async function consultarVeiculoDocumento(pedido) {
+  try {
+    const idConsulta = `v-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+
+    const promessa = new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => {
+        pendentes.delete(idConsulta);
+        reject(new Error("Tempo esgotado aguardando a consulta de veículos por documento."));
+      }, 85000);
+      pendentes.set(idConsulta, { resolve, timeout });
+    });
+
+    const urlAlvo = (pedido.url && /^https?:\/\//.test(pedido.url)) ? pedido.url : URL_CONSULTA_VEICULO;
+    await prepararAbaParaTarefa(urlAlvo, {
+      acao: "consultar_veiculo_documento",
+      idConsulta,
+      documento: (pedido.documento || "").trim()
+    });
+
+    return await promessa;
+  } catch (e) {
+    log("Erro na consulta por documento:", e.message);
+    return { status: false, message: `Erro ao consultar veículos: ${e.message}` };
   }
 }
 

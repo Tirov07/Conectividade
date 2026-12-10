@@ -286,6 +286,72 @@ public class Certificado2Dto
 }
 
 // ===========================================================================
+// OPERAÇÃO 17 — CONSULTA DE VEÍCULOS POR DOCUMENTO (CNPJ/CPF do proprietário)
+// ===========================================================================
+// O SGA grava um CNPJ/CPF e espera de volta a LISTA de veículos (placas)
+// daquele proprietário, consultada na tela /veiculos/consultar do Inmetro.
+//
+// ATENÇÃO (pendências a confirmar com dados reais antes de dar como pronto):
+//   1. Os SELETORES da tela /veiculos/consultar (campo do documento, form,
+//      tabela de resultados) ainda NÃO foram confirmados a partir do HTML real.
+//   2. O FORMATO do RETORNO abaixo é uma PROPOSTA baseada no padrão das outras
+//      operações; o SGA pode esperar campos/nomes diferentes. Ajustar quando o
+//      cliente enviar um exemplo do ConsultaVeiculoDocumentoResposta esperado.
+
+// ---- ENVIO (C:\sga\req) ---------------------------------------------------
+
+[XmlRoot("ConsultaVeiculoDocumentoEnvio", Namespace = "www.canainfo.com.br")]
+public class ConsultaVeiculoDocumentoEnvio
+{
+    [XmlElement("Operacao")]
+    public int Operacao { get; set; }
+
+    [XmlElement("Url")]
+    public string Url { get; set; } = "";
+
+    [XmlElement("Proprietario")]
+    public ProprietarioDto Proprietario { get; set; } = new();
+}
+
+public class ProprietarioDto
+{
+    [XmlElement("Documento")]
+    public string Documento { get; set; } = "";
+}
+
+// ---- RETORNO (C:\sga\resp) — PROPOSTA, confirmar com o SGA -----------------
+
+[XmlRoot("ConsultaVeiculoDocumentoResposta", Namespace = "www.canainfo.com.br")]
+public class ConsultaVeiculoDocumentoResposta
+{
+    [XmlElement("Veiculo")]
+    public List<VeiculoDocumentoDto> Veiculos { get; set; } = new();
+
+    [XmlIgnore]
+    public bool Status { get; set; }
+
+    [XmlElement("STATUS")]
+    public string StatusTexto
+    {
+        get => Status ? "True" : "False";
+        set => Status = value?.Trim().Equals("true", StringComparison.OrdinalIgnoreCase) ?? false;
+    }
+
+    [XmlElement("Message")]
+    public string Message { get; set; } = "";
+}
+
+public class VeiculoDocumentoDto
+{
+    [XmlElement("Placa")] public string Placa { get; set; } = "";
+    [XmlElement("Renavam")] public string Renavam { get; set; } = "";
+    [XmlElement("Chassi")] public string Chassi { get; set; } = "";
+    [XmlElement("Marca")] public string Marca { get; set; } = "";
+    [XmlElement("Modelo")] public string Modelo { get; set; } = "";
+    [XmlElement("Ano")] public string Ano { get; set; } = "";
+}
+
+// ===========================================================================
 // OPERAÇÃO 3 — INFORMAR SELAGEM (ESCRITA)
 // ===========================================================================
 // Grava uma selagem oficial no Inmetro e consome uma GRU real. Por isso o

@@ -28,7 +28,7 @@ public static class Program
     // Pastas padrão. Podem ser sobrescritas por variáveis de ambiente
     // Versão do host (acompanha a versão da extensão). Atualize junto com o
     // manifest.json ao liberar uma nova build.
-    private const string VersaoHost = "0.5.3";
+    private const string VersaoHost = "0.6.0";
 
     // CONECT_REQ_DIR / CONECT_RESP_DIR (útil para testes).
     private static readonly string ReqDir =
@@ -270,10 +270,11 @@ public static class Program
     // é de outro recurso do SGA que usa a mesma pasta — ignoramos).
     private static readonly HashSet<string> RaizesConhecidas = new(StringComparer.OrdinalIgnoreCase)
     {
-        "ConsultaSelagemEnvio",       // Op. 6
-        "ConsultaLotePlacasEnvio",    // Op. 13
-        "InformarSelagemEnvio",       // Op. 3
-        "InformarEnsaioEnvio"         // Op. 5
+        "ConsultaSelagemEnvio",          // Op. 6
+        "ConsultaLotePlacasEnvio",       // Op. 13
+        "InformarSelagemEnvio",          // Op. 3
+        "InformarEnsaioEnvio",           // Op. 5
+        "ConsultaVeiculoDocumentoEnvio"  // Op. 17 (veículos por CNPJ/CPF)
     };
 
     /// <summary>
@@ -392,6 +393,10 @@ public static class Program
             {
                 ProcessarSelagem(caminho);
             }
+            else if (rootTag == "ConsultaVeiculoDocumentoEnvio" || operacao == 17)
+            {
+                ProcessarConsultaVeiculoDocumento(caminho);
+            }
             else
             {
                 Log.Info($"Operação {operacao} (raiz '{rootTag}') ainda não implementada. Ignorando por ora.");
@@ -496,6 +501,130 @@ public static class Program
             PreencherDados(resposta, r.Dados.Value);
 
         GravarResposta(resposta, new PedidoPendente { ArquivoOrigem = caminho, Placa = envio.Placa ?? "" });
+    }
+
+    // ---- Operação 17: consulta de veículos por documento (CNPJ/CPF) ---------
+    // Envia o documento à extensão, que consulta /veiculos/consultar e devolve
+    // a LISTA de veículos (placas) do proprietário. Grava
+    // ConsultaVeiculoDocumentoResposta.
+    private static void ProcessarConsultaVeiculoDocumento(string caminho)
+    {
+        var envio = LerConsultaVeiculoDocumento(caminho);
+        Log.Info($"Op.17 Veículos por documento | Doc={envio.Proprietario.Documento} ({Path.GetFileName(caminho)})");
+
+        var sinal = new ManualResetEventSlim(false);
+        lock (RespostaLock)
+        {
+            RespostaBrutaAtual = null;
+            SinalResposta = sinal;
+        }
+
+        var id = Guid.NewGuid().ToString("N");
+        Pendentes[id] = new PedidoPendente { ArquivoOrigem = caminho, Placa = "" };
+
+        try
+        {
+            NativeMessaging.WriteMessage(new
+            {
+                tipo = "consultar_veiculo_documento",
+                id,
+                documento = (envio.Proprietario.Documento ?? "").Trim(),
+                url = (envio.Url ?? "").Trim()
+            });
+        }
+        catch (Exception ex)
+        {
+            Log.Error($"Falha ao enviar Op.17 à extensão: {ex.Message}");
+            lock (RespostaLock) { SinalResposta = null; }
+            Pendentes.TryRemove(id, out _);
+            GravarRespostaVeiculoDocumento(new ConsultaVeiculoDocumentoResposta
+            {
+                Status = false,
+                Message = "NÃO FOI POSSÍVEL FALAR COM A EXTENSÃO DO CHROME. RECARREGUE A EXTENSÃO E TENTE NOVAMENTE."
+            }, caminho);
+            return;
+        }
+
+        // A tela lista todos os veículos do proprietário; pode ser lenta.
+        bool respondeu = sinal.Wait(TimeSpan.FromSeconds(90));
+
+        ResultadoConsulta r;
+        lock (RespostaLock)
+        {
+            SinalResposta = null;
+            r = RespostaBrutaAtual ?? new ResultadoConsulta
+            {
+                Status = false,
+                Message = "Tempo esgotado aguardando a resposta da consulta de veículos por documento."
+            };
+        }
+        Pendentes.TryRemove(id, out _);
+        if (!respondeu)
+            Log.Error($"Op.17 (doc '{envio.Proprietario.Documento}') expirou sem resposta da extensão.");
+
+        var resposta = new ConsultaVeiculoDocumentoResposta { Status = r.Status, Message = LimitarMensagem(r.Message) };
+        if (r.Status && r.Dados.HasValue)
+            PreencherVeiculosDocumento(resposta, r.Dados.Value);
+
+        GravarRespostaVeiculoDocumento(resposta, caminho);
+    }
+
+    // Lê o XML ConsultaVeiculoDocumentoEnvio (tolerante a namespace/case).
+    private static ConsultaVeiculoDocumentoEnvio LerConsultaVeiculoDocumento(string caminho)
+    {
+        var doc = new XmlDocument();
+        doc.Load(caminho);
+
+        string Pegar(string nomeLocal)
+        {
+            var nós = doc.GetElementsByTagName(nomeLocal);
+            return nós.Count > 0 ? (nós[0]?.InnerText ?? "").Trim() : "";
+        }
+        int PegarInt(string nomeLocal) => int.TryParse(Pegar(nomeLocal), out var n) ? n : 0;
+
+        return new ConsultaVeiculoDocumentoEnvio
+        {
+            Operacao = PegarInt("Operacao"),
+            Url = Pegar("Url"),
+            Proprietario = new ProprietarioDto { Documento = Pegar("Documento") }
+        };
+    }
+
+    // Preenche a lista de veículos a partir do JSON que a extensão devolveu.
+    // Espera dados = { veiculos: [ { placa, renavam, chassi, marca, modelo, ano }, ... ] }.
+    private static void PreencherVeiculosDocumento(ConsultaVeiculoDocumentoResposta r, JsonElement d)
+    {
+        if (!d.TryGetProperty("veiculos", out var lista) || lista.ValueKind != JsonValueKind.Array)
+            return;
+
+        foreach (var v in lista.EnumerateArray())
+        {
+            r.Veiculos.Add(new VeiculoDocumentoDto
+            {
+                Placa = S(v, "placa"),
+                Renavam = S(v, "renavam"),
+                Chassi = S(v, "chassi"),
+                Marca = S(v, "marca"),
+                Modelo = S(v, "modelo"),
+                Ano = S(v, "ano")
+            });
+        }
+    }
+
+    // Grava o XML de resposta da Op.17 (mesmo nome de arquivo do envio).
+    private static void GravarRespostaVeiculoDocumento(ConsultaVeiculoDocumentoResposta resposta, string caminhoOrigem)
+    {
+        var destino = Path.Combine(RespDir, Path.GetFileName(caminhoOrigem));
+        try
+        {
+            Serializar(resposta, destino);
+            Log.Info($"Resposta Op.17 gravada: {destino} (STATUS={resposta.Status} | {resposta.Veiculos.Count} veículo(s) | {resposta.Message})");
+            try { File.Delete(caminhoOrigem); } catch { /* best-effort */ }
+        }
+        catch (Exception ex)
+        {
+            Log.Error($"Falha ao gravar resposta Op.17 '{destino}': {ex.Message}");
+        }
     }
 
     // ---- Operação 3: informar selagem (ESCRITA) -----------------------------
@@ -976,7 +1105,7 @@ public static class Program
         // (resultado_informar_ensaio) — o canal de resposta é o mesmo
         // (sinaliza a thread que está esperando).
         if (tipo != "resultado_selagem" && tipo != "resultado_informar"
-            && tipo != "resultado_informar_ensaio") return;
+            && tipo != "resultado_informar_ensaio" && tipo != "resultado_veiculo_documento") return;
 
         var id = msg.GetProperty("id").GetString() ?? "";
         if (!Pendentes.ContainsKey(id))

@@ -13,14 +13,20 @@
 ;
 ;  COMO GERAR O Setup.exe (na SUA maquina, uma vez):
 ;    1. Instale o Inno Setup: https://jrsoftware.org/isdl.php  (gratuito)
-;    2. Gere o .exe do host:  native-host\gerar-exe.bat
-;    3. Abra ESTE arquivo (.iss) no Inno Setup e clique em "Compile" (Ctrl+F9)
-;    4. O Setup.exe sai em  instalador\inno\Output\ConectividadeCanada-Setup.exe
+;    2. git pull  (pegar a versao mais recente do codigo)
+;    3. Gere o .exe do host:  native-host\gerar-exe.bat
+;       >>> IMPORTANTE: o Inno NAO compila nada; ele so EMPACOTA o .exe que ja
+;           esta em native-host\bin\Release\...\publish. Se voce pular este
+;           passo, o Setup leva um .exe ANTIGO para o cliente. SEMPRE recompile
+;           o host (passo 3) ANTES de compilar o .iss (passo 4).
+;    4. Abra ESTE arquivo (.iss) no Inno Setup e clique em "Compile" (Ctrl+F9)
+;    5. O Setup.exe sai em  instalador\inno\Output\ConectividadeCanada-Setup.exe
 ;    Leve so esse Setup.exe para o cliente.
 ; ===========================================================================
 
 #define MyAppName "Conectividade Canada"
-#define MyAppVersion "0.3.0"
+; Mantenha igual a versao do extension\manifest.json e do VersaoHost (Program.cs).
+#define MyAppVersion "0.5.3"
 #define MyPublisher "Canada Informatica"
 #define IdExtensao "ihogejnbghlibacfddedfpledjjlehhj"
 #define HostName "com.canada.conectividade"

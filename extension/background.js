@@ -393,13 +393,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     sendResponse({ progresso: ultimoProgressoLote });
     return true;
   }
-  // Log vindo dos content scripts, repassado para o Console do service worker
-  // (facilita o diagnóstico: tudo num lugar só). _sender traz a aba.
-  if (msg && msg.__cc_log) {
-    const tabId = _sender && _sender.tab && _sender.tab.id;
-    log(`[page aba ${tabId}] ${msg.__cc_log}`);
-    return; // não precisa de resposta
-  }
+
   // content.js/informar*.js perguntam, ao carregar na página alvo, se há uma
   // tarefa pendente para ESTA aba (consulta/informar/ensaio que o background
   // acabou de navegar). Entregamos e REMOVEMOS (consumo único) para a tarefa

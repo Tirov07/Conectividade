@@ -465,16 +465,14 @@
       salvar(estado);
 
       if (!ehPaginaBusca() && !ehPaginaPreenchimento()) {
-        // Não estamos na tela de informar: vai pra ela primeiro.
-        // Responde ANTES de navegar (navegar fecha o canal); adia o
-        // location.href para o próximo tick para o sendResponse ser entregue.
-        sendResponse({ status: "em_andamento" });
-        setTimeout(() => { location.href = URL_INFORMAR; }, 0);
-        return true;
+        // Não estamos na tela de informar: navega (síncrono) pra ela. A
+        // resposta final vem por runtime.sendMessage (idConsulta); o background
+        // não espera este sendResponse.
+        location.href = URL_INFORMAR;
+        return;
       }
-      sendResponse({ status: "em_andamento" });
-      setTimeout(() => processar(), 0);
-      return true;
+      processar();
+      return;
     }
   });
 

@@ -565,25 +565,20 @@
       };
 
       // Se já não estamos na página de busca, vamos pra ela primeiro.
+      // Navegamos de forma SÍNCRONA (não adiada): o Chrome garante que o
+      // location.href dentro do handler seja executado, enquanto um setTimeout
+      // pode ser engolido quando a navegação começa. NÃO respondemos pelo
+      // sendResponse (o canal fecha com a navegação, e o background não espera
+      // esta resposta — ele resolve pela runtime.sendMessage de finalizar()).
       if (!ehPaginaBusca()) {
         salvarEstado(estado);
-        // Responde ANTES de navegar: setar location.href aqui descarregaria a
-        // página imediatamente e fecharia o canal antes de o sendResponse
-        // chegar ao background. Adiamos a navegação para o próximo tick, assim
-        // o "em_andamento" é entregue e o background não confunde isso com
-        // "content script ausente". A resposta final virá por runtime.sendMessage
-        // (finalizar) quando as etapas terminarem.
-        sendResponse({ status: "em_andamento" });
-        setTimeout(() => {
-          location.href = "https://cronotacografo.rbmlq.gov.br/selagens/consultar";
-        }, 0);
-        return true;
+        location.href = "https://cronotacografo.rbmlq.gov.br/selagens/consultar";
+        return; // sem return true: não mantemos o canal aberto à toa
       }
 
       salvarEstado(estado);
-      sendResponse({ status: "em_andamento" });
-      setTimeout(() => processar(), 0);
-      return true;
+      processar();
+      return;
     }
   });
 

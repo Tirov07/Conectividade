@@ -45,13 +45,16 @@ function conectarNativeHost() {
       const erro = chrome.runtime.lastError;
       log("Native host desconectou.", erro ? erro.message : "(sem erro)");
       porta = null;
-      // Reconecta depois de um tempinho — o SGA pode abrir/fechar o host.
-      setTimeout(conectarNativeHost, 3000);
+      // Reconecta IMEDIATAMENTE. Manter a conexão nativa SEMPRE aberta é o que
+      // segura o service worker vivo no MV3 (enquanto a porta existe, o Chrome
+      // não hiberna o worker). Um retry rápido evita a janela em que o worker
+      // poderia morrer entre a queda e a reconexão.
+      setTimeout(conectarNativeHost, 500);
     });
   } catch (e) {
     log("Falha ao conectar no native host:", e.message);
     porta = null;
-    setTimeout(conectarNativeHost, 5000);
+    setTimeout(conectarNativeHost, 2000);
   }
 
   return porta;
@@ -404,9 +407,9 @@ function log(...args) {
 const KEEPALIVE_ALARM = "conectividade-keepalive";
 
 function keepAlive() {
-  // Garante a conexão (reconecta se tiver caído).
+  // Garante a conexão (reconecta se tiver caído). Manter a porta aberta é o
+  // que segura o service worker vivo.
   const p = conectarNativeHost();
-  // Cutuca o host para manter o canal ativo (o host ignora "keepalive").
   try {
     if (p) p.postMessage({ tipo: "keepalive" });
   } catch (e) {
@@ -416,8 +419,16 @@ function keepAlive() {
   }
 }
 
+// (1) Ping interno FREQUENTE: enquanto o worker está rodando, um setInterval
+// curto manda keepalive pela porta. Isso, somado à conexão nativa sempre
+// aberta, mantém o worker vivo de forma estável. (setInterval sozinho não
+// "ressuscita" o worker, por isso temos também o alarme abaixo.)
+setInterval(keepAlive, 20000); // 20s
+
+// (2) Alarme: o chrome.alarms REACORDA o worker mesmo se ele tiver morrido.
+// Mínimo confiável no MV3 é ~1 min; valores menores podem ser ignorados.
 try {
-  chrome.alarms.create(KEEPALIVE_ALARM, { periodInMinutes: 0.4 }); // ~24s
+  chrome.alarms.create(KEEPALIVE_ALARM, { periodInMinutes: 1 });
   chrome.alarms.onAlarm.addListener((a) => {
     if (a.name === KEEPALIVE_ALARM) keepAlive();
   });
@@ -425,9 +436,9 @@ try {
   log("Falha ao criar alarme de keep-alive:", e.message);
 }
 
-// Conecta assim que o service worker sobe.
+// Conecta assim que o service worker sobe (em QUALQUER evento que o acorde).
 conectarNativeHost();
 
-// Reconecta quando o Chrome reinicia a extensão.
+// Reconecta nos eventos de ciclo de vida da extensão.
 chrome.runtime.onStartup.addListener(conectarNativeHost);
 chrome.runtime.onInstalled.addListener(conectarNativeHost);

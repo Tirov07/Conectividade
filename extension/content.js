@@ -24,12 +24,6 @@
 
   const CHAVE_ESTADO = "__conectividade_consulta__";
 
-  // Log de diagnóstico: manda para o service worker (aparece no Console dele,
-  // junto com os logs [Conectividade]). Best-effort.
-  function ccLog(texto) {
-    try { chrome.runtime.sendMessage({ __cc_log: `content.js: ${texto}` }); } catch (_) {}
-  }
-
   // ---- Utilidades de leitura do DOM --------------------------------------
 
   /** Retorna o texto de um .fakeinput pelo texto do <label> que o precede. */
@@ -588,11 +582,9 @@
       // Fallback: o background normalmente já navegou a aba para /consultar
       // antes de entregar a tarefa. Se por algum motivo não estamos na busca,
       // navegamos (síncrono).
-      ccLog(`tarefa recebida mas NÃO estou na página de busca (${location.href}); navegando p/ /consultar`);
       location.href = "https://cronotacografo.rbmlq.gov.br/selagens/consultar";
       return;
     }
-    ccLog(`iniciando consulta da placa ${estado.placa} (na página de busca); processar()`);
     processar();
   }
 
@@ -602,18 +594,15 @@
   //     consulta esperando). Se houver, inicia por ela.
   //  2) Senão, continua uma consulta em andamento pelo estado salvo
   //     (sessionStorage) — as etapas 2/3 que atravessam recarregamentos.
-  ccLog(`carregou em ${location.href} (ehPaginaBusca=${ehPaginaBusca()}, estadoSalvo=${!!lerEstado()}); pedindo tarefa`);
   try {
     chrome.runtime.sendMessage({ __pedir_tarefa: true, aceita: ["consultar_selagem"] }, (resp) => {
       // lastError acontece se o background estiver dormindo no exato momento;
       // nesse caso seguimos para o processamento normal do estado salvo.
       if (chrome.runtime.lastError) {
-        ccLog(`__pedir_tarefa lastError: ${chrome.runtime.lastError.message}; caindo p/ processar()`);
         processar();
         return;
       }
       const tarefa = resp && resp.tarefa;
-      ccLog(`resposta da tarefa: ${tarefa ? tarefa.acao : "nenhuma"}`);
       if (tarefa && tarefa.acao === "consultar_selagem") {
         iniciarConsultaDeTarefa(tarefa);
       } else {

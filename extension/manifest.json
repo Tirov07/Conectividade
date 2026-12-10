@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Conectividade Canadá - Cronotacógrafo Inmetro",
-  "version": "0.5.2",
+  "version": "0.5.3",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAyFojSKRzGnYuSkh039VGomDHecEvpKySayaJ8SoaSbU6AhKqYNs7OsHPk7uTbYFEuuA79YsI+HZ4MBs5vvgZIGpPA6PnNzC21kXUROsWTSbbez8mvj96SAupK2pLzE633J7cgGuQSL+vRTXFJlUd/QNCCEUxIRc/VKAirPtcHVFXdP8SfvSx2zGLotu8ucec8tbTIYbRTyFCqld5uD2r9GghN3z/OVczTgqW6VYsmqzYwGS8eRyfu2Q1NncAPgtUfrK/NTpwYLX/qffZOfq+UlwMuur9fBOXqosk0E4+DxvabQQC55uCTDG7uPswnk+8yq39KOgXiWC5nD2AkLv0vQIDAQAB",
   "description": "Consulta de selagem no Cronotacógrafo (Inmetro) direto no Chrome do cliente, integrada ao SGA via native host. Substitui o navegador à parte da Conectividade.",
   "permissions": [

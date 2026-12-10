@@ -64,9 +64,13 @@ function conectarNativeHost() {
  * Recebe os pedidos vindos do native host.
  */
 async function onMensagemDoHost(msg) {
-  log("Mensagem do host:", msg);
-
   if (!msg || !msg.tipo) return;
+
+  // Resposta do keepalive: só confirma que a ponte está viva. Silencioso
+  // (chega a cada 20s; não polui o log).
+  if (msg.tipo === "keepalive_ack") return;
+
+  log("Mensagem do host:", msg);
 
   if (msg.tipo === "consultar_selagem") {
     const resultado = await consultarSelagem(msg);
@@ -419,26 +423,14 @@ function keepAlive() {
   }
 }
 
-// (1) RECONEXÃO CÍCLICA PREVENTIVA (a técnica mais eficaz no MV3): o Chrome
-// mata o worker após ~30s SEM um evento de porta. Para evitar, a cada ~25s
-// fechamos e reabrimos a conexão nativa de propósito — cada reconexão conta
-// como "atividade" e renova o ciclo de vida, mantendo o worker vivo de forma
-// contínua. (A reabertura reinicia o host, que é leve e relê o req pendente.)
-setInterval(() => {
-  // NÃO reconectar se há uma operação em andamento (consulta/lote/informar) —
-  // derrubar a porta no meio mataria o host durante o processamento.
-  if (pendentes && pendentes.size > 0) {
-    keepAlive();
-    return;
-  }
-  try {
-    if (porta) { porta.disconnect(); porta = null; }
-  } catch (_) { porta = null; }
-  conectarNativeHost();
-}, 25000); // 25s — abaixo do limite de 30s do MV3
-
-// Ping leve mais frequente como reforço enquanto o worker está vivo.
-setInterval(keepAlive, 15000); // 15s
+// MANTER O WORKER VIVO SEM REINICIAR O HOST.
+// Enquanto a conexão nativa está aberta, o MV3 mantém o service worker vivo.
+// Por isso NÃO derrubamos a porta de propósito (isso reiniciava o .exe a cada
+// ciclo e deixava o início lento). Em vez disso, só mandamos um "keepalive"
+// pela porta JÁ ABERTA a cada 20s — é atividade suficiente para renovar o
+// ciclo de vida, sem o custo de reiniciar o host. Só reconecta se a porta
+// realmente tiver caído (keepAlive chama conectarNativeHost se porta==null).
+setInterval(keepAlive, 20000); // 20s — mantém vivo pela porta existente
 
 // (2) Alarme: rede de segurança — o chrome.alarms REACORDA o worker mesmo que
 // ele tenha morrido (ex.: após hibernação do PC). Mínimo confiável ~1 min.

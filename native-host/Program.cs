@@ -28,7 +28,7 @@ public static class Program
     // Pastas padrão. Podem ser sobrescritas por variáveis de ambiente
     // Versão do host (acompanha a versão da extensão). Atualize junto com o
     // manifest.json ao liberar uma nova build.
-    private const string VersaoHost = "0.3.2";
+    private const string VersaoHost = "0.3.3";
 
     // CONECT_REQ_DIR / CONECT_RESP_DIR (útil para testes).
     private static readonly string ReqDir =
@@ -858,11 +858,15 @@ public static class Program
             return;
         }
 
-        // Keepalive: a extensão (MV3) manda isso a cada ~24s para manter o
-        // service worker vivo e a conexão ativa. O host só precisa ignorar
-        // (não é um resultado nem o pong). Sem isso, cairia no "id desconhecido".
+        // Keepalive: a extensão (MV3) manda isso a cada ~20s para manter o
+        // service worker vivo. RESPONDEMOS com um ack — o MV3 conta a mensagem
+        // RECEBIDA como atividade de porta, renovando o ciclo de vida do worker
+        // de forma confiável, SEM precisar reiniciar o host.
         if (tipo == "keepalive")
+        {
+            try { NativeMessaging.WriteMessage(new { tipo = "keepalive_ack" }); } catch { }
             return;
+        }
 
         // Aceita o resultado das consultas (resultado_selagem), da informação
         // de selagem (resultado_informar) e da informação de ensaio

@@ -88,6 +88,7 @@ async function onMensagemDoHost(msg) {
     // Devolve pro host casar com o id do pedido e montar o RETORNO.xml.
     // (resultado traz status, dados?, message e naoEncontrado)
     responderHost({ tipo: "resultado_selagem", id: msg.id, ...resultado });
+    log(`[host] consulta ${msg.id} concluída; porta ${porta ? "VIVA" : "NULA"}, aguardando próximo req`);
     return;
   }
 
@@ -359,12 +360,19 @@ async function prepararAbaParaTarefa(urlAlvo, tarefa) {
   // Navega a aba para a URL alvo (o background faz a navegação — robusto).
   // Mesmo que a aba já esteja em cronotacografo, forçamos a ida à página de
   // início da operação, garantindo um content.js "fresco" e no estado certo.
+  log(`[tarefa] registrada p/ aba ${aba.id} (${tarefa.acao}); navegando para ${urlAlvo}`);
   try {
     await chrome.tabs.update(aba.id, { url: urlAlvo, active: true });
   } catch (e) {
     log("Falha ao navegar a aba para a URL alvo:", e.message);
   }
   await esperarAbaCarregar(aba.id);
+  // Re-consulta a aba para logar a URL REAL pós-navegação (o objeto antigo
+  // tinha a URL anterior).
+  try {
+    const atual = await chrome.tabs.get(aba.id);
+    log(`[tarefa] aba ${aba.id} carregou em ${atual.url}`);
+  } catch (_) { /* ignore */ }
   await trazerParaFrente(aba);
   return aba;
 }
@@ -385,6 +393,13 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     sendResponse({ progresso: ultimoProgressoLote });
     return true;
   }
+  // Log vindo dos content scripts, repassado para o Console do service worker
+  // (facilita o diagnóstico: tudo num lugar só). _sender traz a aba.
+  if (msg && msg.__cc_log) {
+    const tabId = _sender && _sender.tab && _sender.tab.id;
+    log(`[page aba ${tabId}] ${msg.__cc_log}`);
+    return; // não precisa de resposta
+  }
   // content.js/informar*.js perguntam, ao carregar na página alvo, se há uma
   // tarefa pendente para ESTA aba (consulta/informar/ensaio que o background
   // acabou de navegar). Entregamos e REMOVEMOS (consumo único) para a tarefa
@@ -400,8 +415,10 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     const aceita = Array.isArray(msg.aceita) ? msg.aceita : [];
     if (tarefa && aceita.includes(tarefa.acao)) {
       tarefaPorAba.delete(tabId);
+      log(`[tarefa] ENTREGUE p/ aba ${tabId} (${tarefa.acao}); aceita=${JSON.stringify(aceita)}`);
       sendResponse({ tarefa });
     } else {
+      log(`[tarefa] pedido de aba ${tabId} sem tarefa p/ ele (tarefaPendente=${tarefa ? tarefa.acao : "nenhuma"}, aceita=${JSON.stringify(aceita)})`);
       sendResponse({ tarefa: null });
     }
     return true;
@@ -412,6 +429,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 chrome.runtime.onMessage.addListener((msg) => {
   if (msg && msg.__conectividade_resultado && msg.idConsulta) {
     const pend = pendentes.get(msg.idConsulta);
+    log(`[resultado] recebido idConsulta=${msg.idConsulta} status=${!!msg.status} (pendente ${pend ? "SIM" : "NAO"})`);
     if (pend) {
       clearTimeout(pend.timeout);
       pendentes.delete(msg.idConsulta);
@@ -433,7 +451,15 @@ function responderHost(obj) {
     log("Sem conexão com o host; não foi possível responder:", obj);
     return;
   }
-  porta.postMessage(obj);
+  try {
+    porta.postMessage(obj);
+    log(`[host] resposta enviada ao host: tipo=${obj.tipo} id=${obj.id || "-"} status=${obj.status}`);
+  } catch (e) {
+    log(`[host] FALHA ao responder o host (porta morta?): ${e.message}`);
+    // Porta caiu bem na hora de responder. Reconecta para o próximo req.
+    porta = null;
+    conectarNativeHost();
+  }
 }
 
 function log(...args) {

@@ -28,7 +28,7 @@ public static class Program
     // Pastas padrão. Podem ser sobrescritas por variáveis de ambiente
     // Versão do host (acompanha a versão da extensão). Atualize junto com o
     // manifest.json ao liberar uma nova build.
-    private const string VersaoHost = "0.6.0";
+    private const string VersaoHost = "0.6.1";
 
     // CONECT_REQ_DIR / CONECT_RESP_DIR (útil para testes).
     private static readonly string ReqDir =
@@ -545,8 +545,9 @@ public static class Program
             return;
         }
 
-        // A tela lista todos os veículos do proprietário; pode ser lenta.
-        bool respondeu = sinal.Wait(TimeSpan.FromSeconds(90));
+        // A tela lista todos os veículos do proprietário, PAGINADA (pode ter
+        // dezenas de páginas — ex.: 218 veículos = 11 páginas). Tempo generoso.
+        bool respondeu = sinal.Wait(TimeSpan.FromSeconds(175));
 
         ResultadoConsulta r;
         lock (RespostaLock)
@@ -562,7 +563,12 @@ public static class Program
         if (!respondeu)
             Log.Error($"Op.17 (doc '{envio.Proprietario.Documento}') expirou sem resposta da extensão.");
 
-        var resposta = new ConsultaVeiculoDocumentoResposta { Status = r.Status, Message = LimitarMensagem(r.Message) };
+        var resposta = new ConsultaVeiculoDocumentoResposta
+        {
+            Status = r.Status,
+            Message = LimitarMensagem(r.Message),
+            Proprietario = new ProprietarioDto { Documento = envio.Proprietario.Documento ?? "" }
+        };
         if (r.Status && r.Dados.HasValue)
             PreencherVeiculosDocumento(resposta, r.Dados.Value);
 
@@ -603,10 +609,7 @@ public static class Program
             {
                 Placa = S(v, "placa"),
                 Renavam = S(v, "renavam"),
-                Chassi = S(v, "chassi"),
-                Marca = S(v, "marca"),
-                Modelo = S(v, "modelo"),
-                Ano = S(v, "ano")
+                Chassi = S(v, "chassi")
             });
         }
     }

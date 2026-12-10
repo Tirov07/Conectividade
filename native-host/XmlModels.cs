@@ -319,25 +319,36 @@ public class ProprietarioDto
     public string Documento { get; set; } = "";
 }
 
-// ---- RETORNO (C:\sga\resp) — PROPOSTA, confirmar com o SGA -----------------
+// ---- RETORNO (C:\sga\resp) ------------------------------------------------
+// Formato CONFIRMADO pela Conectividade antiga (RespConsultaVeiculoxCNPJ.vb):
+// raiz <ConsultaVeiculoxCNPJ>, ordem STATUS -> Proprietario/Documento ->
+// N x Veiculo(Placa/Renavam/Chassi) -> Message. Cada veículo traz SÓ placa,
+// renavam e chassi (a tabela do site não tem modelo/ano). O <Proprietario> e
+// os <Veiculo> só saem quando STATUS=True.
 
-[XmlRoot("ConsultaVeiculoDocumentoResposta", Namespace = "www.canainfo.com.br")]
+[XmlRoot("ConsultaVeiculoxCNPJ", Namespace = "www.canainfo.com.br")]
 public class ConsultaVeiculoDocumentoResposta
 {
-    [XmlElement("Veiculo")]
-    public List<VeiculoDocumentoDto> Veiculos { get; set; } = new();
-
     [XmlIgnore]
     public bool Status { get; set; }
 
-    [XmlElement("STATUS")]
+    // Ordem dos elementos igual à da Conectividade antiga: STATUS, Proprietario,
+    // Veiculo(s), Message. XmlElement Order garante a sequência no XML.
+    [XmlElement("STATUS", Order = 1)]
     public string StatusTexto
     {
         get => Status ? "True" : "False";
         set => Status = value?.Trim().Equals("true", StringComparison.OrdinalIgnoreCase) ?? false;
     }
 
-    [XmlElement("Message")]
+    [XmlElement("Proprietario", Order = 2)]
+    public ProprietarioDto Proprietario { get; set; } = new();
+    public bool ShouldSerializeProprietario() => Status;
+
+    [XmlElement("Veiculo", Order = 3)]
+    public List<VeiculoDocumentoDto> Veiculos { get; set; } = new();
+
+    [XmlElement("Message", Order = 4)]
     public string Message { get; set; } = "";
 }
 
@@ -346,9 +357,6 @@ public class VeiculoDocumentoDto
     [XmlElement("Placa")] public string Placa { get; set; } = "";
     [XmlElement("Renavam")] public string Renavam { get; set; } = "";
     [XmlElement("Chassi")] public string Chassi { get; set; } = "";
-    [XmlElement("Marca")] public string Marca { get; set; } = "";
-    [XmlElement("Modelo")] public string Modelo { get; set; } = "";
-    [XmlElement("Ano")] public string Ano { get; set; } = "";
 }
 
 // ===========================================================================

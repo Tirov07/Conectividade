@@ -278,21 +278,44 @@ async function garantirAbaCronotacografo() {
   const abas = await chrome.tabs.query({ url: `${BASE_URL}/*` });
 
   if (abas.length > 0) {
-    // Reusa a primeira aba logada do cliente.
+    // Reusa a primeira aba logada do cliente — e a traz pra frente para o
+    // cliente ver o que está acontecendo (overlay "Consultando…").
+    await trazerParaFrente(abas[0]);
     return abas[0];
   }
 
-  // Nenhuma aba aberta — abre a página de consulta.
+  // Nenhuma aba aberta — abre a página de consulta (ATIVA, já visível).
   // (Se a sessão não estiver logada, o site redireciona pro login; o
   // content.js detecta isso e devolve STATUS=false pedindo login manual.)
   const nova = await chrome.tabs.create({
     url: URL_CONSULTA_SELAGEM,
-    active: false
+    active: true
   });
+  await trazerParaFrente(nova);
 
   // Espera a aba terminar de carregar.
   await esperarAbaCarregar(nova.id);
   return nova;
+}
+
+/**
+ * Traz o Chrome para frente e foca a aba do Cronotacógrafo, para o cliente ver
+ * o overlay quando dispara a operação pelo SGA. É best-effort: o Windows pode
+ * restringir trazer a janela à força (às vezes só pisca na barra de tarefas).
+ */
+async function trazerParaFrente(aba) {
+  try {
+    if (aba.id != null) {
+      await chrome.tabs.update(aba.id, { active: true });
+    }
+    if (aba.windowId != null) {
+      // focused:true foca a janela; drawAttention como reforço se o SO não
+      // trouxer 100% pra frente (pisca na barra de tarefas).
+      await chrome.windows.update(aba.windowId, { focused: true, drawAttention: true });
+    }
+  } catch (e) {
+    log("Falha ao trazer o Chrome para frente:", e.message);
+  }
 }
 
 function esperarAbaCarregar(tabId) {

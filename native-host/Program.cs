@@ -28,7 +28,17 @@ public static class Program
     // Pastas padrão. Podem ser sobrescritas por variáveis de ambiente
     // Versão do host (acompanha a versão da extensão). Atualize junto com o
     // manifest.json ao liberar uma nova build.
-    private const string VersaoHost = "0.6.2";
+    private const string VersaoHost = "0.6.3";
+
+    // Trazer a janela do navegador para a frente ao iniciar cada operação?
+    // false (padrão) = roda em segundo plano, NÃO rouba o foco (o usuário pode
+    //                  deixar consultando numa guia e usar outra).
+    // true           = traz o Chrome/Edge para a frente (mostra o overlay).
+    // Deve ficar coerente com TRAZER_PARA_FRENTE do background.js da extensão.
+    // static readonly (não const) de propósito: com const=false o compilador
+    // marcaria a chamada como "código inacessível" (CS0162). Como readonly, a
+    // flag funciona igual e sem warning.
+    private static readonly bool TrazerNavegadorParaFrente = false;
 
     // CONECT_REQ_DIR / CONECT_RESP_DIR (útil para testes).
     private static readonly string ReqDir =
@@ -381,8 +391,13 @@ public static class Program
             }
 
             // Traz o Chrome/Edge para a frente para o cliente ver o overlay
-            // "Consultando…" (best-effort; a extensão também foca a aba).
-            JanelaWindows.TrazerNavegadorParaFrente();
+            // "Consultando…". DESLIGADO por padrão (TrazerNavegadorParaFrente):
+            // assim a consulta roda em segundo plano e NÃO rouba o foco — o
+            // usuário pode deixar consultando numa guia e usar outra. Para
+            // reativar o comportamento antigo, mude TrazerNavegadorParaFrente
+            // para true. (A extensão tem a flag equivalente TRAZER_PARA_FRENTE.)
+            if (TrazerNavegadorParaFrente)
+                JanelaWindows.TrazerNavegadorParaFrente();
 
             // Roteia por operação.
             if (rootTag == "ConsultaLotePlacasEnvio" || operacao == 13)

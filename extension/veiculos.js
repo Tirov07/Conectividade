@@ -2,22 +2,22 @@
  * veiculos.js — Operação 17: consulta os VEÍCULOS de um proprietário pelo
  * CNPJ/CPF, na tela /veiculos/consultar do Cronotacógrafo (Inmetro).
  *
- * Fluxo (mesmo modelo das outras operações):
- *   1. Ao carregar, pergunta ao background se há uma tarefa
- *      "consultar_veiculo_documento" para esta aba (__pedir_tarefa).
- *   2. Se houver, preenche o campo do documento, submete a busca e guarda o
- *      estado (sessionStorage) para retomar após o recarregamento.
- *   3. Na página de resultados, lê a tabela e devolve a LISTA de veículos ao
- *      background por runtime.sendMessage (idConsulta).
+ * Seletores e lógica CONFIRMADOS a partir do HTML real da tela e do código da
+ * Conectividade antiga (ConsultaVeiculoxCNPJ.vb):
+ *   - Campo do documento: input#CrVeiculoProprietarioNrIdentificacao
+ *   - Form de busca:       form#VeiculoConsultarForm  (botão "Buscar")
+ *   - Tabela de resultados: table.table-list-resultados, colunas:
+ *       0 PROPRIETÁRIO | 1 CPF/CNPJ | 2 RENAVAM | 3 PLACA | 4 CHASSI | 5 MARCA
+ *       | 6 CADASTRADO EM | 7 AÇÕES
+ *   - "Nenhum resultado": div.alert.alert-info
+ *   - PAGINAÇÃO: a lista é paginada (20/página, pode ter dezenas de páginas).
+ *     Seguimos o link "próxima" (rel="next") acumulando os veículos no
+ *     sessionStorage entre os recarregamentos, até não haver mais "próxima".
  *
- * ┌─────────────────────────────────────────────────────────────────────────┐
- * │ ATENÇÃO — SELETORES NÃO CONFIRMADOS                                        │
- * │ A tela /veiculos/consultar ainda NÃO foi calibrada a partir do HTML real. │
- * │ Os seletores abaixo são SUPOSIÇÕES baseadas no padrão de                  │
- * │ /selagens/consultar (CakePHP: #Gruveiculo_<campo>, form de consulta,      │
- * │ table.table-list-resultados). Ajustar quando o HTML real for enviado.     │
- * │ Os CANDIDATOS e fallbacks tentam cobrir variações até a calibração.       │
- * └─────────────────────────────────────────────────────────────────────────┘
+ * Fluxo:
+ *   Etapa "busca"      — preenche o documento e submete.
+ *   Etapa "resultados" — lê a página atual, soma ao acumulado; se há próxima,
+ *                        navega; senão, devolve a lista completa ao background.
  */
 (() => {
   "use strict";
@@ -25,77 +25,42 @@
   const CHAVE_ESTADO = "__conectividade_veiculos__";
   const URL_CONSULTA = "https://cronotacografo.rbmlq.gov.br/veiculos/consultar";
 
-  // ---- Utilidades ---------------------------------------------------------
+  function limpar(s) { return (s || "").replace(/\s+/g, " ").trim(); }
+  function soDigitos(s) { return (s || "").replace(/\D+/g, ""); }
 
-  function limpar(s) {
-    return (s || "").replace(/\s+/g, " ").trim();
-  }
-
-  function soDigitos(s) {
-    return (s || "").replace(/\D+/g, "");
-  }
-
-  function salvarEstado(estado) {
-    sessionStorage.setItem(CHAVE_ESTADO, JSON.stringify(estado));
-  }
-
+  function salvarEstado(e) { sessionStorage.setItem(CHAVE_ESTADO, JSON.stringify(e)); }
   function lerEstado() {
-    try { return JSON.parse(sessionStorage.getItem(CHAVE_ESTADO)); }
-    catch { return null; }
+    try { return JSON.parse(sessionStorage.getItem(CHAVE_ESTADO)); } catch { return null; }
   }
-
-  function limparEstado() {
-    sessionStorage.removeItem(CHAVE_ESTADO);
-  }
+  function limparEstado() { sessionStorage.removeItem(CHAVE_ESTADO); }
 
   function estaLogado() {
     if (window.CC && typeof window.CC.estaLogado === "function") return window.CC.estaLogado();
     return !!document.querySelector('a[href*="/usuarios/logout"]');
   }
 
-  // ---- Detecção de página / campos (SUPOSIÇÕES a calibrar) ----------------
+  // ---- Detecção de página / campos ----------------------------------------
 
-  // Campo onde se digita o CNPJ/CPF do proprietário. Tentamos vários
-  // candidatos; o primeiro que existir é usado.
-  function acharCampoDocumento() {
-    const candidatos = [
-      "#Gruveiculo_documento",
-      "#Gruveiculo_cpfcnpj",
-      "#Gruveiculo_cnpj",
-      "#Gruveiculo_cpf",
-      "#Veiculo_documento",
-      "input[name*='documento']",
-      "input[name*='cpf']",
-      "input[name*='cnpj']"
-    ];
-    for (const sel of candidatos) {
-      const el = document.querySelector(sel);
-      if (el) return el;
-    }
-    return null;
+  function campoDocumento() {
+    return document.querySelector("#CrVeiculoProprietarioNrIdentificacao");
   }
 
-  // O form de consulta de veículos. Candidatos + fallback: o form que contém
-  // o campo do documento.
-  function acharFormConsulta(campoDoc) {
-    const candidatos = [
-      "form#VeiculoConsultarForm",
-      "form#GruveiculoConsultarForm",
-      "form[action*='/veiculos/consultar']"
-    ];
-    for (const sel of candidatos) {
-      const el = document.querySelector(sel);
-      if (el) return el;
-    }
-    return campoDoc ? campoDoc.closest("form") : null;
+  function formConsulta() {
+    return document.querySelector("form#VeiculoConsultarForm");
   }
 
   function ehPaginaBusca() {
-    return !!acharCampoDocumento();
+    return !!(campoDocumento() && formConsulta());
   }
 
-  function ehPaginaResultados() {
-    return !!document.querySelector("table.table-list-resultados, table.table-list, table.table");
+  function tabelaResultados() {
+    return document.querySelector("table.table-list-resultados");
+  }
+
+  // Alerta "Nenhum resultado encontrado." (div.alert.alert-info na tela antiga).
+  function semResultado() {
+    const info = document.querySelector("div.alert-info, .alert.alert-info");
+    return !!info && /nenhum|não|nao/i.test(info.textContent || "");
   }
 
   function setInput(el, valor) {
@@ -104,60 +69,36 @@
     el.dispatchEvent(new Event("change", { bubbles: true }));
   }
 
-  // ---- Leitura da tabela de resultados ------------------------------------
-  // Lê a tabela de veículos. Como o layout exato não está confirmado, usamos
-  // o CABEÇALHO da tabela para mapear as colunas por nome (placa, renavam,
-  // chassi, marca, modelo, ano) — mais robusto do que índices fixos.
-  function lerVeiculos() {
-    const tabela =
-      document.querySelector("table.table-list-resultados") ||
-      document.querySelector("table.table-list") ||
-      document.querySelector("table.table") ||
-      document.querySelector("table");
+  // ---- Leitura da página atual de resultados ------------------------------
+  // Colunas (0-based): 2=Renavam, 3=Placa, 4=Chassi. Pula a linha de cabeçalho
+  // (a 1ª <tr>, que contém <th>). Descarta linha sem placa/renavam/chassi.
+  function lerPaginaAtual() {
+    const tabela = tabelaResultados();
     if (!tabela) return [];
 
-    // Mapa coluna -> índice, a partir do <thead> (ou 1ª linha).
-    const ths = [...tabela.querySelectorAll("thead th, tr th")];
-    const indicePorNome = {};
-    ths.forEach((th, i) => {
-      const t = limpar(th.textContent).toLowerCase();
-      if (/placa/.test(t) && indicePorNome.placa == null) indicePorNome.placa = i;
-      else if (/renavam/.test(t) && indicePorNome.renavam == null) indicePorNome.renavam = i;
-      else if (/chassi/.test(t) && indicePorNome.chassi == null) indicePorNome.chassi = i;
-      else if (/marca/.test(t) && indicePorNome.marca == null) indicePorNome.marca = i;
-      else if (/modelo/.test(t) && indicePorNome.modelo == null) indicePorNome.modelo = i;
-      else if (/ano/.test(t) && indicePorNome.ano == null) indicePorNome.ano = i;
-    });
-
-    const linhas = [...tabela.querySelectorAll("tbody tr")].filter(
-      (tr) => tr.querySelectorAll("td").length > 0
-    );
-    // Se não houver tbody, pega linhas de dados direto (pulando o cabeçalho).
-    const linhasDados = linhas.length
-      ? linhas
-      : [...tabela.querySelectorAll("tr")].filter((tr) => tr.querySelectorAll("td").length > 0);
-
-    const col = (tds, nome) =>
-      indicePorNome[nome] != null && tds[indicePorNome[nome]]
-        ? limpar(tds[indicePorNome[nome]].textContent)
-        : "";
-
     const veiculos = [];
-    for (const tr of linhasDados) {
+    const linhas = [...tabela.querySelectorAll("tr")];
+    for (const tr of linhas) {
       const tds = tr.querySelectorAll("td");
-      const placa = col(tds, "placa");
-      // Linha sem placa não é um veículo (pode ser linha de rodapé/paginação).
-      if (!placa) continue;
-      veiculos.push({
-        placa,
-        renavam: col(tds, "renavam"),
-        chassi: col(tds, "chassi"),
-        marca: col(tds, "marca"),
-        modelo: col(tds, "modelo"),
-        ano: col(tds, "ano")
-      });
+      if (tds.length === 0) continue; // linha de cabeçalho (só <th>)
+
+      const renavam = limpar(tds[2]?.textContent);
+      const placa = limpar(tds[3]?.textContent);
+      const chassi = limpar(tds[4]?.textContent);
+
+      const vazio = (v) => !v || v === "-";
+      if (vazio(placa) && vazio(renavam) && vazio(chassi)) continue;
+
+      veiculos.push({ placa, renavam, chassi });
     }
     return veiculos;
+  }
+
+  // Link para a PRÓXIMA página (rel="next"), se existir e estiver habilitado.
+  function linkProxima() {
+    // O site usa <a rel="next"> nos blocos de paginação. Pega o primeiro.
+    const a = document.querySelector('.paging a[rel="next"], a[rel="next"]');
+    return a && a.getAttribute("href") ? a.href : null;
   }
 
   // ---- Envio do resultado ao background -----------------------------------
@@ -186,8 +127,9 @@
 
     try {
       if (window.CCUI) {
+        const qtd = (estado.veiculos || []).length;
         window.CCUI.mostrar("Consultando veículos no Inmetro…",
-          estado.documento ? `Documento: ${estado.documento}` : "");
+          estado.documento ? `Documento: ${estado.documento}${qtd ? ` — ${qtd} veículo(s)` : ""}` : "");
       }
     } catch (_) { /* ignore */ }
 
@@ -201,45 +143,59 @@
     }
 
     try {
-      // Etapa 2 — resultados
+      // Etapa 2 — resultados (pode atravessar várias páginas).
       if (estado.etapa === "resultados") {
-        if (!ehPaginaResultados()) {
-          // Pode ter voltado um alerta "nenhum resultado" ou a página ainda
-          // está carregando. Se houver alerta conhecido, finaliza; senão espera.
-          const alerta = document.querySelector(".alert .alert-heading, .alert-heading");
-          if (alerta && /nenhum|não|nao/i.test(alerta.textContent || "")) {
-            finalizar(estado, {
-              status: true,
-              dados: { veiculos: [] },
-              message: `NENHUM VEICULO ENCONTRADO PARA O DOCUMENTO ${estado.documento}.`
-            });
-          }
+        // "Nenhum resultado" (só válido se ainda não acumulamos nada).
+        if (semResultado() && (!estado.veiculos || estado.veiculos.length === 0)) {
+          finalizar(estado, {
+            status: true,
+            dados: { veiculos: [] },
+            message: `NENHUM VEICULO ENCONTRADO PARA O DOCUMENTO ${estado.documento}.`
+          });
           return;
         }
-        const veiculos = lerVeiculos();
+
+        // Página ainda carregando / sem tabela: aguarda próximo evento.
+        if (!tabelaResultados()) return;
+
+        // Soma os veículos desta página ao acumulado.
+        const acumulado = estado.veiculos || [];
+        const novos = lerPaginaAtual();
+        estado.veiculos = acumulado.concat(novos);
+
+        // Há próxima página? Navega para ela e continua acumulando.
+        const prox = linkProxima();
+        if (prox) {
+          salvarEstado(estado);
+          location.href = prox;
+          return;
+        }
+
+        // Acabou: devolve a lista completa.
         finalizar(estado, {
           status: true,
-          dados: { veiculos },
-          message: `CONSULTA DO DOCUMENTO ${estado.documento} FINALIZADA (${veiculos.length} veiculo(s)).`
+          dados: { veiculos: estado.veiculos },
+          message: `CONSULTA DO DOCUMENTO ${estado.documento} FINALIZADA (${estado.veiculos.length} veiculo(s)).`
         });
         return;
       }
 
       // Etapa 1 — busca
       if (ehPaginaBusca() && (!estado.etapa || estado.etapa === "busca")) {
-        const campoDoc = acharCampoDocumento();
-        const form = acharFormConsulta(campoDoc);
-        if (!campoDoc || !form) {
+        const campo = campoDocumento();
+        const form = formConsulta();
+        if (!campo || !form) {
           finalizar(estado, {
             status: false,
             message: "FORMULARIO DE CONSULTA DE VEICULOS NAO ENCONTRADO NA PAGINA."
           });
           return;
         }
-        // Preenche o documento (só dígitos; se a máscara do site exigir
-        // formatação, calibrar aqui depois do HTML real).
-        setInput(campoDoc, soDigitos(estado.documento));
+        // Preenche o CPF/CNPJ (só dígitos — o campo aceita o número puro, como
+        // fazia a Conectividade antiga: Set_Value_Input_Name do documento).
+        setInput(campo, soDigitos(estado.documento));
         estado.etapa = "resultados";
+        estado.veiculos = [];
         salvarEstado(estado);
         form.submit();
         return;
@@ -253,7 +209,8 @@
     const estado = {
       idConsulta: tarefa.idConsulta,
       documento: tarefa.documento || "",
-      etapa: "busca"
+      etapa: "busca",
+      veiculos: []
     };
     salvarEstado(estado);
     if (!ehPaginaBusca()) {

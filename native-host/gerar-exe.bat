@@ -30,7 +30,9 @@ if errorlevel 1 (
 )
 
 REM Compila como .exe unico e autossuficiente (nao exige .NET no cliente).
-dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true
+REM EnableCompressionInSingleFile=false -> arranque rapido (sem descomprimir o
+REM runtime a cada execucao, o que deixava o host lento/instavel em algumas maquinas).
+dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=false
 if errorlevel 1 (
     echo.
     echo [ERRO] Falha ao gerar o .exe. Veja as mensagens acima.

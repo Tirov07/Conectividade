@@ -32,7 +32,7 @@ echo [1/4] Compilando o native host (.exe)...
 where dotnet >nul 2>&1
 if %errorlevel%==0 (
     pushd "%RAIZ%\native-host"
-    dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true
+    dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=false
     popd
 ) else (
     echo    [AVISO] "dotnet" nao encontrado. Vou tentar usar um .exe ja compilado.

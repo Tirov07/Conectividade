@@ -38,6 +38,11 @@ DisableDirPage=yes
 DisableProgramGroupPage=yes
 ; Precisa de admin para gravar em C:\sga e no registro HKLM (Chrome/Edge).
 PrivilegesRequired=admin
+; IMPORTANTE: roda o instalador em modo 64-bit em Windows x64. Sem isto, o
+; instalador (32-bit por padrao) grava o registro HKLM redirecionado para
+; WOW6432Node, ONDE O CHROME (64-bit) NAO PROCURA o native host -> a chave
+; "some" e a extensao nao conecta. Com isto, grava no HKLM real.
+ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=Output
 OutputBaseFilename=ConectividadeCanada-Setup
 Compression=lzma2
@@ -56,10 +61,15 @@ Source: "..\..\native-host\bin\Release\net8.0-windows\win-x64\publish\Conectivid
 Source: "..\..\extension\*"; DestDir: "{#Destino}\extension"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Registry]
-; --- Registra o native host no Chrome (HKLM = todas as contas da maquina) ---
+; Registra o native host. Gravamos em HKLM (todas as contas) E em HKCU (conta
+; atual) para o Chrome/Edge sempre acharem, independ 32/64 bits. O Chrome lê os
+; dois. Em 64-bit mode (ver [Setup]) o HKLM vai para o lugar certo (sem WOW6432).
+; --- Chrome ---
 Root: HKLM; Subkey: "Software\Google\Chrome\NativeMessagingHosts\{#HostName}"; ValueType: string; ValueData: "{#Destino}\{#HostName}.json"; Flags: uninsdeletekey
-; --- E no Edge ---
+Root: HKCU; Subkey: "Software\Google\Chrome\NativeMessagingHosts\{#HostName}"; ValueType: string; ValueData: "{#Destino}\{#HostName}.json"; Flags: uninsdeletekey
+; --- Edge ---
 Root: HKLM; Subkey: "Software\Microsoft\Edge\NativeMessagingHosts\{#HostName}"; ValueType: string; ValueData: "{#Destino}\{#HostName}.json"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Microsoft\Edge\NativeMessagingHosts\{#HostName}"; ValueType: string; ValueData: "{#Destino}\{#HostName}.json"; Flags: uninsdeletekey
 
 [Code]
 // Gera o manifesto JSON do native host apos copiar os arquivos, com o caminho

@@ -146,9 +146,31 @@
     return null;
   };
 
-  /** Detecta se há sessão logada (navbar do usuário). */
+  /**
+   * Detecta se há sessão logada no Cronotacógrafo.
+   *
+   * ATENÇÃO: o #header-nav (menu Início/Serviços) aparece TAMBÉM na tela de
+   * login, então ele sozinho NÃO serve (dava falso-positivo e a extensão
+   * travava tentando consultar sem sessão). Critério confiável:
+   *   LOGADO  = existe o link "sair" (/usuarios/logout) ou o bloco .user-info
+   *             com dados do usuário;
+   *   E NÃO estamos numa tela de login (URL /usuarios/login ou campo de senha
+   *   de login na página).
+   */
   CC.estaLogado = function () {
-    return !!document.querySelector(".user-info, #header-nav");
+    const temLogout = !!document.querySelector('a[href*="/usuarios/logout"]');
+    const userInfo = document.querySelector(".user-info");
+    const temUserInfo = !!(userInfo && CC.limpar(userInfo.textContent).length > 0);
+
+    // Sinais de que estamos na TELA DE LOGIN (não logado).
+    const urlLogin = /\/usuarios\/(login|entrar)/i.test(location.href || "");
+    const campoSenhaLogin = !!document.querySelector(
+      'form input[type="password"][name*="senha" i], form input[type="password"][name*="password" i], #UsuarioSenha, #UsuarioLogin'
+    );
+    const naLogin = urlLogin || (campoSenhaLogin && !temLogout);
+
+    if (naLogin) return false;
+    return temLogout || temUserInfo;
   };
 
   /**

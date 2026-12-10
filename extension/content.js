@@ -343,8 +343,9 @@
     if (!estaLogado()) {
       finalizar(estado, {
         status: false,
+        naoLogado: true,
         message:
-          "Sessão não autenticada no Cronotacógrafo. Faça login manualmente e tente novamente."
+          "SESSAO DO CRONOTACOGRAFO NAO ESTA CONECTADA. FACA LOGIN NO SITE DO INMETRO E TENTE NOVAMENTE."
       });
       return;
     }

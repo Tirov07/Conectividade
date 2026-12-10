@@ -28,7 +28,7 @@ public static class Program
     // Pastas padrão. Podem ser sobrescritas por variáveis de ambiente
     // Versão do host (acompanha a versão da extensão). Atualize junto com o
     // manifest.json ao liberar uma nova build.
-    private const string VersaoHost = "0.2.5";
+    private const string VersaoHost = "0.2.6";
 
     // CONECT_REQ_DIR / CONECT_RESP_DIR (útil para testes).
     private static readonly string ReqDir =
@@ -267,6 +267,10 @@ public static class Program
                 Log.Error($"Falha ao ler envio '{caminho}': {ex.Message}");
                 return;
             }
+
+            // Traz o Chrome/Edge para a frente para o cliente ver o overlay
+            // "Consultando…" (best-effort; a extensão também foca a aba).
+            JanelaWindows.TrazerNavegadorParaFrente();
 
             // Roteia por operação.
             if (rootTag == "ConsultaLotePlacasEnvio" || operacao == 13)

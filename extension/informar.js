@@ -454,28 +454,47 @@
 
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     if (msg && msg.acao === "informar_selagem") {
-      const estado = {
-        __tipo: "informar",
-        idConsulta: msg.idConsulta,
-        veiculo: msg.veiculo || {},
-        equipamento: msg.equipamento || {},
-        selagem: msg.selagem || {},
-        etapa: "busca"
-      };
-      salvar(estado);
-
-      if (!ehPaginaBusca() && !ehPaginaPreenchimento()) {
-        // Não estamos na tela de informar: navega (síncrono) pra ela. A
-        // resposta final vem por runtime.sendMessage (idConsulta); o background
-        // não espera este sendResponse.
-        location.href = URL_INFORMAR;
-        return;
-      }
-      processar();
+      iniciarInformarDeTarefa(msg);
       return;
     }
   });
 
-  // A cada carga de página, continua uma operação em andamento.
-  processar();
+  /**
+   * Inicia um "informar selagem" a partir de uma tarefa (do background). Monta
+   * o estado e processa (ou navega para a tela, como fallback). Usada pelo
+   * __pedir_tarefa (load) e pelo sendMessage legado.
+   */
+  function iniciarInformarDeTarefa(tarefa) {
+    const estado = {
+      __tipo: "informar",
+      idConsulta: tarefa.idConsulta,
+      veiculo: tarefa.veiculo || {},
+      equipamento: tarefa.equipamento || {},
+      selagem: tarefa.selagem || {},
+      etapa: "busca"
+    };
+    salvar(estado);
+    if (!ehPaginaBusca() && !ehPaginaPreenchimento()) {
+      location.href = URL_INFORMAR; // fallback: o background já costuma navegar
+      return;
+    }
+    processar();
+  }
+
+  // A cada carga de página: pergunta se há tarefa pendente para esta aba
+  // (caminho principal: o background navegou a aba até aqui); senão, continua
+  // uma operação em andamento pelo estado salvo.
+  try {
+    chrome.runtime.sendMessage({ __pedir_tarefa: true, aceita: ["informar_selagem"] }, (resp) => {
+      if (chrome.runtime.lastError) { processar(); return; }
+      const tarefa = resp && resp.tarefa;
+      if (tarefa && tarefa.acao === "informar_selagem") {
+        iniciarInformarDeTarefa(tarefa);
+      } else {
+        processar();
+      }
+    });
+  } catch (_) {
+    processar();
+  }
 })();

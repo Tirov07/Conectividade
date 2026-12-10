@@ -369,30 +369,48 @@
 
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     if (msg && msg.acao === "informar_ensaio") {
-      const estado = {
-        __tipo: "ensaio",
-        idConsulta: msg.idConsulta,
-        selagem: msg.selagem || {},
-        ensaio: msg.ensaio || {},
-        veiculo: msg.veiculo || {},
-        etapa: "busca"
-      };
-      salvar(estado);
-
-      const urlEnsaio = (msg.url && /^https?:\/\//.test(msg.url)) ? msg.url : URL_ENSAIO_PADRAO;
-
-      if (!ehPaginaBusca() && !ehPaginaPreenchimento()) {
-        // Não estamos na tela de ensaio: navega (síncrono) pra ela. A resposta
-        // final vem por runtime.sendMessage (idConsulta); o background não
-        // espera este sendResponse.
-        location.href = urlEnsaio;
-        return;
-      }
-      processar();
+      iniciarEnsaioDeTarefa(msg);
       return;
     }
   });
 
-  // A cada carga de página, continua uma operação em andamento.
-  processar();
+  /**
+   * Inicia um "informar ensaio" a partir de uma tarefa (do background). Monta
+   * o estado e processa (ou navega para a tela, como fallback). Usada pelo
+   * __pedir_tarefa (load) e pelo sendMessage legado.
+   */
+  function iniciarEnsaioDeTarefa(tarefa) {
+    const estado = {
+      __tipo: "ensaio",
+      idConsulta: tarefa.idConsulta,
+      selagem: tarefa.selagem || {},
+      ensaio: tarefa.ensaio || {},
+      veiculo: tarefa.veiculo || {},
+      etapa: "busca"
+    };
+    salvar(estado);
+    if (!ehPaginaBusca() && !ehPaginaPreenchimento()) {
+      const urlEnsaio = (tarefa.url && /^https?:\/\//.test(tarefa.url)) ? tarefa.url : URL_ENSAIO_PADRAO;
+      location.href = urlEnsaio; // fallback: o background já costuma navegar
+      return;
+    }
+    processar();
+  }
+
+  // A cada carga de página: pergunta se há tarefa pendente para esta aba
+  // (caminho principal: o background navegou a aba até aqui); senão, continua
+  // uma operação em andamento pelo estado salvo.
+  try {
+    chrome.runtime.sendMessage({ __pedir_tarefa: true, aceita: ["informar_ensaio"] }, (resp) => {
+      if (chrome.runtime.lastError) { processar(); return; }
+      const tarefa = resp && resp.tarefa;
+      if (tarefa && tarefa.acao === "informar_ensaio") {
+        iniciarEnsaioDeTarefa(tarefa);
+      } else {
+        processar();
+      }
+    });
+  } catch (_) {
+    processar();
+  }
 })();

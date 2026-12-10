@@ -555,33 +555,58 @@
     }
 
     if (msg && msg.acao === "consultar_selagem") {
-      // Inicia uma consulta nova nesta aba.
-      const estado = {
-        idConsulta: msg.idConsulta,
-        placa: msg.placa || "",
-        chassi: msg.chassi || "",
-        renavam: msg.renavam || "",
-        etapa: "busca"
-      };
-
-      // Se já não estamos na página de busca, vamos pra ela primeiro.
-      // Navegamos de forma SÍNCRONA (não adiada): o Chrome garante que o
-      // location.href dentro do handler seja executado, enquanto um setTimeout
-      // pode ser engolido quando a navegação começa. NÃO respondemos pelo
-      // sendResponse (o canal fecha com a navegação, e o background não espera
-      // esta resposta — ele resolve pela runtime.sendMessage de finalizar()).
-      if (!ehPaginaBusca()) {
-        salvarEstado(estado);
-        location.href = "https://cronotacografo.rbmlq.gov.br/selagens/consultar";
-        return; // sem return true: não mantemos o canal aberto à toa
-      }
-
-      salvarEstado(estado);
-      processar();
+      // Caminho LEGADO (ex.: lote ainda usa sendMessage direto). Inicia uma
+      // consulta nesta aba. O caminho principal (consulta única) agora vem por
+      // __pedir_tarefa no load — ver iniciarConsultaDeTarefa.
+      iniciarConsultaDeTarefa(msg);
       return;
     }
   });
 
-  // A cada carga de página, verifica se há consulta em andamento e continua.
-  processar();
+  /**
+   * Inicia uma consulta a partir de uma "tarefa" (do background): monta o
+   * estado e, se já estamos na página de busca, processa; senão, navega pra
+   * ela (síncrono). Usada tanto pelo __pedir_tarefa (load) quanto pelo
+   * sendMessage legado do lote.
+   */
+  function iniciarConsultaDeTarefa(tarefa) {
+    const estado = {
+      idConsulta: tarefa.idConsulta,
+      placa: tarefa.placa || "",
+      chassi: tarefa.chassi || "",
+      renavam: tarefa.renavam || "",
+      etapa: "busca"
+    };
+    salvarEstado(estado);
+    if (!ehPaginaBusca()) {
+      // Fallback: o background normalmente já navegou a aba para /consultar
+      // antes de entregar a tarefa. Se por algum motivo não estamos na busca,
+      // navegamos (síncrono).
+      location.href = "https://cronotacografo.rbmlq.gov.br/selagens/consultar";
+      return;
+    }
+    processar();
+  }
+
+  // A CADA carga de página:
+  //  1) Pergunta ao background se há uma TAREFA pendente para esta aba (o
+  //     caminho principal: o background navegou a aba até aqui e deixou a
+  //     consulta esperando). Se houver, inicia por ela.
+  //  2) Senão, continua uma consulta em andamento pelo estado salvo
+  //     (sessionStorage) — as etapas 2/3 que atravessam recarregamentos.
+  try {
+    chrome.runtime.sendMessage({ __pedir_tarefa: true, aceita: ["consultar_selagem"] }, (resp) => {
+      // lastError acontece se o background estiver dormindo no exato momento;
+      // nesse caso seguimos para o processamento normal do estado salvo.
+      if (chrome.runtime.lastError) { processar(); return; }
+      const tarefa = resp && resp.tarefa;
+      if (tarefa && tarefa.acao === "consultar_selagem") {
+        iniciarConsultaDeTarefa(tarefa);
+      } else {
+        processar();
+      }
+    });
+  } catch (_) {
+    processar();
+  }
 })();

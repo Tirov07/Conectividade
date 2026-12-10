@@ -158,17 +158,37 @@
    *   de login na página).
    */
   CC.estaLogado = function () {
+    // ---- Prova de SESSÃO (logado) ----
     const temLogout = !!document.querySelector('a[href*="/usuarios/logout"]');
     const userInfo = document.querySelector(".user-info");
     const temUserInfo = !!(userInfo && CC.limpar(userInfo.textContent).length > 0);
 
-    // Sinais de que estamos na TELA DE LOGIN (não logado).
-    const urlLogin = /\/usuarios\/(login|entrar)/i.test(location.href || "");
-    const campoSenhaLogin = !!document.querySelector(
-      'form input[type="password"][name*="senha" i], form input[type="password"][name*="password" i], #UsuarioSenha, #UsuarioLogin'
-    );
-    const naLogin = urlLogin || (campoSenhaLogin && !temLogout);
+    // ---- Sinais de NÃO logado (tela de login / sessão expirada) ----
+    // Regra segura: na DÚVIDA, considerar NÃO logado (melhor avisar "faça login"
+    // do que travar consultando sem sessão).
+    const urlLogin = /\/usuarios\/(login|entrar|sessao|session)/i.test(location.href || "");
 
+    // Qualquer campo de senha VISÍVEL na página = tela de login.
+    let temCampoSenha = false;
+    for (const inp of document.querySelectorAll('input[type="password"]')) {
+      // offsetParent null = escondido; ignora campos ocultos.
+      if (inp.offsetParent !== null || inp.getClientRects().length > 0) { temCampoSenha = true; break; }
+    }
+
+    // reCAPTCHA presente = tela de login do Inmetro (a tela interna logada
+    // não tem captcha).
+    const temCaptcha = !!document.querySelector(
+      '.g-recaptcha, iframe[src*="recaptcha"], #recaptcha, [data-sitekey]'
+    );
+
+    // Botão/legenda típicos de login.
+    const temFormLogin = !!document.querySelector(
+      'form[action*="/usuarios/login"], form#UsuarioLoginForm, input[name="data[Usuario][senha]" i]'
+    );
+
+    const naLogin = urlLogin || temCampoSenha || temCaptcha || temFormLogin;
+
+    // Logado SOMENTE com prova positiva de sessão E sem nenhum sinal de login.
     if (naLogin) return false;
     return temLogout || temUserInfo;
   };

@@ -28,7 +28,7 @@ public static class Program
     // Pastas padrão. Podem ser sobrescritas por variáveis de ambiente
     // Versão do host (acompanha a versão da extensão). Atualize junto com o
     // manifest.json ao liberar uma nova build.
-    private const string VersaoHost = "0.3.5";
+    private const string VersaoHost = "0.3.6";
 
     // CONECT_REQ_DIR / CONECT_RESP_DIR (útil para testes).
     private static readonly string ReqDir =
@@ -179,6 +179,15 @@ public static class Program
             return;
         }
 
+        // IMPORTANTE: a pasta C:\sga\req é compartilhada com OUTROS recursos do
+        // SGA (cadastro de empresa/usuário, integração SOAP, etc.). Esses XMLs
+        // NÃO são da Conectividade e NÃO devem ser tocados por nós — senão o
+        // host fica reprocessando-os a cada reinício (eles nunca são apagados
+        // por nós) e ainda traz o Chrome à frente à toa. Só enfileiramos XMLs
+        // cuja tag raiz é uma operação que a Conectividade conhece.
+        if (!EhEnvioDaConectividade(caminho))
+            return; // silencioso: é de outro sistema
+
         // Ignora eventos "fantasma" logo após um processamento (o próprio
         // delete/escrita gera um evento Changed atrasado para o mesmo nome).
         var agora = DateTime.UtcNow;
@@ -194,6 +203,36 @@ public static class Program
                 ProcessadosRecentemente.TryRemove(kv.Key, out _);
 
         FilaEnvios.Add(caminho);
+    }
+
+    // Tags raiz dos XMLs que a Conectividade processa (tudo que não for isto
+    // é de outro recurso do SGA que usa a mesma pasta — ignoramos).
+    private static readonly HashSet<string> RaizesConhecidas = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "ConsultaSelagemEnvio",       // Op. 6
+        "ConsultaLotePlacasEnvio",    // Op. 13
+        "InformarSelagemEnvio",       // Op. 3
+        "InformarEnsaioEnvio"         // Op. 5
+    };
+
+    /// <summary>
+    /// Lê só a tag raiz do XML e diz se é um envio da Conectividade. Tolerante:
+    /// se não conseguir ler (arquivo sendo escrito, inválido), retorna false
+    /// para não tocar em arquivo que não é nosso.
+    /// </summary>
+    private static bool EhEnvioDaConectividade(string caminho)
+    {
+        try
+        {
+            using var reader = XmlReader.Create(caminho, new XmlReaderSettings { IgnoreComments = true, IgnoreWhitespace = true });
+            while (reader.Read())
+            {
+                if (reader.NodeType == XmlNodeType.Element)
+                    return RaizesConhecidas.Contains(reader.LocalName);
+            }
+        }
+        catch { /* arquivo sendo escrito / inválido: não é pra nós agora */ }
+        return false;
     }
 
     // ---- Consumidor da fila: processa um envio de cada vez ------------------

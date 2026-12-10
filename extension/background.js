@@ -124,16 +124,15 @@ async function informarSelagem(pedido) {
 
       pendentes.set(idConsulta, { resolve, timeout });
 
+      // Dispara-e-segue: a resposta vem por runtime.sendMessage (idConsulta);
+      // uma rejeição do sendMessage (navegação da aba) NÃO deve matar esta
+      // Promise — quem trata falha real é o timeout acima.
       enviarParaContentScript(aba.id, {
         acao: "informar_selagem",
         idConsulta,
         veiculo: pedido.veiculo,
         equipamento: pedido.equipamento,
         selagem: pedido.selagem
-      }).catch((e) => {
-        clearTimeout(timeout);
-        pendentes.delete(idConsulta);
-        reject(e);
       });
     });
 
@@ -163,6 +162,8 @@ async function informarEnsaio(pedido) {
 
       pendentes.set(idConsulta, { resolve, timeout });
 
+      // Dispara-e-segue: resposta por runtime.sendMessage (idConsulta); falha
+      // real é tratada pelo timeout acima, não pela rejeição do sendMessage.
       enviarParaContentScript(aba.id, {
         acao: "informar_ensaio",
         idConsulta,
@@ -170,10 +171,6 @@ async function informarEnsaio(pedido) {
         selagem: pedido.selagem,
         ensaio: pedido.ensaio,
         veiculo: pedido.veiculo
-      }).catch((e) => {
-        clearTimeout(timeout);
-        pendentes.delete(idConsulta);
-        reject(e);
       });
     });
 
@@ -258,16 +255,16 @@ async function consultarSelagem(pedido) {
 
       pendentes.set(idConsulta, { resolve, timeout });
 
+      // Dispara-e-segue: a resposta vem por runtime.sendMessage (idConsulta).
+      // Uma rejeição do sendMessage (a aba navega para a página de busca e
+      // fecha o canal) é ESPERADA e NÃO deve matar esta Promise — era isso que
+      // fazia a consulta na aba reusada falhar. Falha real cai no timeout.
       enviarParaContentScript(aba.id, {
         acao: "consultar_selagem",
         idConsulta,
         placa: (pedido.placa || "").trim(),
         chassi: (pedido.chassi || "").trim(),
         renavam: (pedido.renavam || "").trim()
-      }).catch((e) => {
-        clearTimeout(timeout);
-        pendentes.delete(idConsulta);
-        reject(e);
       });
     });
 
@@ -363,28 +360,18 @@ function esperarAbaCarregar(tabId) {
  * realmente não responder, quem trata é o TIMEOUT da Promise da consulta
  * (pendentes), não este disparo.
  */
-async function enviarParaContentScript(tabId, mensagem) {
-  try {
-    await chrome.tabs.sendMessage(tabId, mensagem);
-  } catch (e) {
-    // Esperado quando o content.js recebe a ação e navega na mesma hora
-    // (location.href) — o canal fecha antes do sendResponse chegar. NÃO é
-    // falha: a resposta virá por runtime.sendMessage (idConsulta) ou, em caso
-    // de falha real, pelo timeout. Só registramos para diagnóstico.
+function enviarParaContentScript(tabId, mensagem) {
+  // Dispara e SEGUE. Não aguardamos (await) nem reinjetamos: em
+  // cronotacografo.rbmlq.gov.br/* o content.js já está presente (manifest), e
+  // ao receber a ação ele normalmente NAVEGA (location.href) para a página de
+  // busca — a navegação fecha o canal e o sendMessage rejeita com "message
+  // channel closed". Isso é ESPERADO e benigno. Reinjetar aqui (como se fazia)
+  // criava um 2º contexto na página em transição e quebrava o reuso da aba
+  // ("precisa fechar a página pra funcionar"). A resposta real da consulta vem
+  // sempre por runtime.sendMessage (idConsulta); falhas reais caem no timeout.
+  chrome.tabs.sendMessage(tabId, mensagem).catch((e) => {
     log("sendMessage não retornou (provável navegação da aba) — seguindo:", e.message);
-
-    // Defesa para o caso raro de a aba estar numa página fora do padrão de
-    // content_scripts do manifest (não deveria acontecer em cronotacografo/*):
-    // injeta uma vez, sem re-tentar, e deixa o content.js assumir.
-    try {
-      await chrome.scripting.executeScript({
-        target: { tabId },
-        files: ["util.js", "overlay.js", "content.js", "informar.js", "informar_ensaio.js"]
-      });
-    } catch (_) {
-      // Já estava injetado (o normal) — ignora.
-    }
-  }
+  });
 }
 
 // Responde ao popup com o status da conexão com o native host.

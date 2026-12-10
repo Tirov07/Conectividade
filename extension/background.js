@@ -45,11 +45,12 @@ function conectarNativeHost() {
       const erro = chrome.runtime.lastError;
       log("Native host desconectou.", erro ? erro.message : "(sem erro)");
       porta = null;
-      // Reconecta IMEDIATAMENTE. Manter a conexão nativa SEMPRE aberta é o que
-      // segura o service worker vivo no MV3 (enquanto a porta existe, o Chrome
-      // não hiberna o worker). Um retry rápido evita a janela em que o worker
-      // poderia morrer entre a queda e a reconexão.
-      setTimeout(conectarNativeHost, 500);
+      // Reconecta IMEDIATAMENTE e de forma SÍNCRONA (sem setTimeout!). No MV3,
+      // um setTimeout no onDisconnect pode NUNCA executar se o worker hibernar
+      // logo após a desconexão (o timer morre com o worker) — era isso que
+      // fazia "não voltar" depois da consulta. Reconectar já aqui garante que
+      // a porta é reaberta dentro do mesmo evento, mantendo o worker vivo.
+      conectarNativeHost();
     });
   } catch (e) {
     log("Falha ao conectar no native host:", e.message);
@@ -424,9 +425,14 @@ function keepAlive() {
   try {
     if (p) p.postMessage({ tipo: "keepalive" });
   } catch (e) {
-    log("Keepalive falhou (reconectando):", e.message);
-    porta = null;
-    conectarNativeHost();
+    // Se falhar o postMessage, a porta está morta. NÃO forçar reconexão se há
+    // uma operação em andamento (reconectar criaria um 2º host e deixaria o
+    // host que está processando órfão). Fora de operação, reconecta.
+    log("Keepalive falhou:", e.message);
+    if (!pendentes || pendentes.size === 0) {
+      porta = null;
+      conectarNativeHost();
+    }
   }
 }
 

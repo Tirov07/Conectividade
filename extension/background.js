@@ -209,7 +209,7 @@ async function atualizarProgressoLote(msg) {
     for (const aba of abas) {
       chrome.tabs.sendMessage(aba.id, {
         acao: "lote_progresso",
-        atual, total, placa, concluido: !!concluido
+        atual, total, placa, concluido: !!concluido, erro: msg.erro || ""
       }).catch(() => { /* aba sem content script ainda; ignora */ });
     }
   } catch (e) {

@@ -533,7 +533,12 @@
       try {
         if (msg.concluido) {
           window.__cc_emLote = false;
-          if (window.CCUI) window.CCUI.sucesso("Consulta de lote finalizada.");
+          if (window.CCUI) {
+            // Se o lote terminou por ERRO (ex.: sessão não logada), mostra o
+            // erro; senão, sucesso.
+            if (msg.erro) window.CCUI.erro(msg.erro);
+            else window.CCUI.sucesso("Consulta de lote finalizada.");
+          }
         } else {
           window.__cc_emLote = true;
           if (window.CCUI) window.CCUI.progresso(msg.atual, msg.total, msg.placa || "");

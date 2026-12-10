@@ -28,7 +28,7 @@ public static class Program
     // Pastas padrão. Podem ser sobrescritas por variáveis de ambiente
     // Versão do host (acompanha a versão da extensão). Atualize junto com o
     // manifest.json ao liberar uma nova build.
-    private const string VersaoHost = "0.2.3";
+    private const string VersaoHost = "0.2.4";
 
     // CONECT_REQ_DIR / CONECT_RESP_DIR (útil para testes).
     private static readonly string ReqDir =
@@ -788,6 +788,22 @@ public static class Program
             EnviarProgressoLote(n, total, item.Placa);
 
             var r = ConsultarUmaPlaca(item.Placa, "", "");
+
+            // Sessão do Cronotacógrafo não está logada: ABORTA o lote inteiro de
+            // uma vez (em vez de tentar placa por placa à toa). Devolve STATUS
+            // geral False + a mensagem clara, mais limpo para o usuário final.
+            if (r.NaoLogado)
+            {
+                var msgErro = LimitarMensagem(r.Message);
+                EnviarProgressoLote(total, total, "", concluido: true, erro: msgErro);
+                resposta.Status = false;
+                resposta.Consultas.Clear();
+                resposta.Message = msgErro;
+                Log.Info($"Op.13 ABORTADO na placa {n}/{total}: sessão não logada.");
+                GravarRespostaLote(resposta, caminho);
+                return;
+            }
+
             var consulta = MontarItemLote(item, r);
             resposta.Consultas.Add(consulta);
 
@@ -807,7 +823,7 @@ public static class Program
     /// Envia à extensão o progresso do lote para exibição na tela (overlay +
     /// badge). É só informativo; não espera resposta.
     /// </summary>
-    private static void EnviarProgressoLote(int atual, int total, string placa, bool concluido = false)
+    private static void EnviarProgressoLote(int atual, int total, string placa, bool concluido = false, string erro = "")
     {
         try
         {
@@ -817,7 +833,8 @@ public static class Program
                 atual,
                 total,
                 placa = placa ?? "",
-                concluido
+                concluido,
+                erro = erro ?? ""
             });
         }
         catch { /* progresso é best-effort; nunca derruba o lote */ }
@@ -860,6 +877,7 @@ public static class Program
         var status = msg.TryGetProperty("status", out var st) && st.GetBoolean();
         var message = msg.TryGetProperty("message", out var mm) ? mm.GetString() ?? "" : "";
         var naoEncontrado = msg.TryGetProperty("naoEncontrado", out var ne) && ne.ValueKind == JsonValueKind.True;
+        var naoLogado = msg.TryGetProperty("naoLogado", out var nl) && nl.ValueKind == JsonValueKind.True;
 
         // Quando o site respondeu "Nenhum resultado encontrado.", padronizamos a
         // Message no formato EXATO que o SGA espera (texto em maiúsculas, com o
@@ -868,7 +886,7 @@ public static class Program
         if (naoEncontrado)
             message = "×\nNENHUM RESULTADO ENCONTRADO.";
 
-        var resultado = new ResultadoConsulta { Status = status, Message = message };
+        var resultado = new ResultadoConsulta { Status = status, Message = message, NaoLogado = naoLogado };
         if (status && msg.TryGetProperty("dados", out var dados) && dados.ValueKind == JsonValueKind.Object)
             resultado.Dados = dados.Clone(); // guarda o JSON bruto para quem consumir
 
@@ -1298,5 +1316,9 @@ public static class Program
         public string Situacao { get; set; } = "";
         public string Message { get; set; } = "";
         public JsonElement? Dados { get; set; }
+        // true quando a extensão informou que a sessão do Cronotacógrafo não
+        // está logada — usado para ABORTAR o lote de uma vez (em vez de tentar
+        // placa por placa).
+        public bool NaoLogado { get; set; }
     }
 }

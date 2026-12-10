@@ -28,7 +28,7 @@ public static class Program
     // Pastas padrão. Podem ser sobrescritas por variáveis de ambiente
     // Versão do host (acompanha a versão da extensão). Atualize junto com o
     // manifest.json ao liberar uma nova build.
-    private const string VersaoHost = "0.5.1";
+    private const string VersaoHost = "0.5.2";
 
     // CONECT_REQ_DIR / CONECT_RESP_DIR (útil para testes).
     private static readonly string ReqDir =
@@ -38,6 +38,13 @@ public static class Program
 
     // Pedidos aguardando resposta da extensão: id -> arquivo de origem.
     private static readonly ConcurrentDictionary<string, PedidoPendente> Pendentes = new();
+
+    // Referência ESTÁTICA do watcher: precisa viver pelo tempo TODO do processo.
+    // Se ficar só numa variável local de IniciarWatcher(), o GC coleta o objeto
+    // depois que o método retorna e o FileSystemWatcher PARA de disparar eventos
+    // — era exatamente isso que fazia a 2ª consulta não ser detectada (o host só
+    // pegava o próximo req quando reiniciava e revarria a pasta).
+    private static FileSystemWatcher? _watcher;
 
     // Arquivos de envio em processamento (dedupe do watcher / sobrescritas).
     // chave = caminho completo do arquivo em C:\sga\req; valor = quando começou.
@@ -52,6 +59,9 @@ public static class Program
     // Fila de arquivos de envio a processar, UM DE CADA VEZ. A extensão só faz
     // uma consulta por vez (mesma aba do Chrome), então serializamos aqui.
     private static readonly BlockingCollection<string> FilaEnvios = new();
+    // Espelho dos caminhos atualmente na fila (para dedupe barato e seguro ao
+    // enfileirar; BlockingCollection não tem um Contains concorrente seguro).
+    private static readonly ConcurrentDictionary<string, byte> NaFila = new();
 
     // Handshake: a thread da fila só começa a processar DEPOIS que a extensão
     // confirma que está viva (responde "pong" ao nosso "ping"). Isso evita o
@@ -79,6 +89,16 @@ public static class Program
         Directory.CreateDirectory(RespDir);
 
         IniciarWatcher();
+
+        // Rede de segurança: além do FileSystemWatcher, varre a pasta a cada
+        // poucos segundos e enfileira o que achar. O FileSystemWatcher é
+        // notoriamente não-confiável (some com GC, falha em pastas de rede/SMB,
+        // perde eventos sob carga). Como o host DELETA o req após processar e o
+        // EnfileirarEnvio/ProcessarEnvio fazem dedupe, varrer repetidamente é
+        // seguro: um arquivo só é processado uma vez. Isto garante que nenhuma
+        // consulta fique presa esperando o host reiniciar.
+        var poller = new Thread(PollingPastaReq) { IsBackground = true };
+        poller.Start();
 
         // Thread que consome a fila e processa um envio por vez.
         var consumidora = new Thread(ConsumirFila) { IsBackground = true };
@@ -137,17 +157,51 @@ public static class Program
     {
         var watcher = new FileSystemWatcher(ReqDir, "*.xml")
         {
-            NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite,
+            NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size,
             EnableRaisingEvents = true
         };
 
-        // O SGA grava sempre <USUARIO>.XML (ex.: ADM.XML). Dependendo de como
-        // ele escreve, o watcher pode disparar Created (arquivo novo) OU
-        // Changed (sobrescrita de um arquivo de mesmo nome). Tratamos os dois.
+        // O SGA grava sempre <USUARIO>.XML (ex.: ADM.XML, "Vitor Romagnoli.xml").
+        // Dependendo de como ele escreve, o watcher pode disparar Created
+        // (arquivo novo) OU Changed (sobrescrita de um arquivo de mesmo nome).
+        // Tratamos os dois — e também Renamed, porque muitos apps gravam num
+        // temporário e RENOMEIAM para o nome final (aí só vem Renamed).
         watcher.Created += (_, e) => EnfileirarEnvio(e.FullPath);
         watcher.Changed += (_, e) => EnfileirarEnvio(e.FullPath);
-        // Mantém o watcher vivo pelo tempo de vida do processo.
-        GC.KeepAlive(watcher);
+        watcher.Renamed += (_, e) => EnfileirarEnvio(e.FullPath);
+        watcher.Error += (_, e) =>
+        {
+            // Se o watcher cair (buffer estourado, pasta recriada), recria.
+            Log.Info($"Watcher reportou erro: {e.GetException()?.Message}. Recriando…");
+            try { _watcher?.Dispose(); } catch { }
+            IniciarWatcher();
+        };
+
+        // GUARDA numa referência estática: sem isto o GC coleta o watcher depois
+        // que este método retorna e os eventos param de chegar (causa raiz do
+        // "a 2ª consulta só funciona recarregando/reiniciando").
+        _watcher = watcher;
+    }
+
+    // Varredura periódica da pasta req como rede de segurança (ver chamada em
+    // Main). Enfileira qualquer *.xml presente; o dedupe de EnfileirarEnvio/
+    // ProcessarEnvio evita processamento duplicado. Roda pelo tempo de vida do
+    // processo.
+    private static void PollingPastaReq()
+    {
+        while (true)
+        {
+            try
+            {
+                foreach (var arquivo in Directory.GetFiles(ReqDir, "*.xml"))
+                    EnfileirarEnvio(arquivo);
+            }
+            catch (Exception ex)
+            {
+                Log.Error($"Polling da pasta req falhou: {ex.Message}");
+            }
+            Thread.Sleep(3000);
+        }
     }
 
     /// <summary>
@@ -197,11 +251,18 @@ public static class Program
             return;
         }
 
+        // Já está em processamento ou já na fila para este mesmo arquivo? Com o
+        // polling de segurança varrendo a cada 3s, isto evita empilhar o mesmo
+        // arquivo várias vezes na fila enquanto ele é processado.
+        if (EmProcessamento.ContainsKey(caminho) || NaFila.ContainsKey(caminho))
+            return;
+
         // Limpeza leve: remove entradas de período de graça já vencidas.
         foreach (var kv in ProcessadosRecentemente)
             if (agora - kv.Value > PeriodoDeGraca)
                 ProcessadosRecentemente.TryRemove(kv.Key, out _);
 
+        NaFila[caminho] = 1;
         FilaEnvios.Add(caminho);
     }
 
@@ -248,6 +309,9 @@ public static class Program
 
         foreach (var caminho in FilaEnvios.GetConsumingEnumerable())
         {
+            // Saiu da fila: libera o espelho de dedupe (o EmProcessamento passa
+            // a ser a trava enquanto este item é processado).
+            NaFila.TryRemove(caminho, out _);
             try
             {
                 ProcessarEnvio(caminho);

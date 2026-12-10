@@ -430,25 +430,37 @@ function keepAlive() {
   }
 }
 
-// MANTER O WORKER VIVO SEM REINICIAR O HOST.
-// Enquanto a conexão nativa está aberta, o MV3 mantém o service worker vivo.
-// Por isso NÃO derrubamos a porta de propósito (isso reiniciava o .exe a cada
-// ciclo e deixava o início lento). Em vez disso, só mandamos um "keepalive"
-// pela porta JÁ ABERTA a cada 20s — é atividade suficiente para renovar o
-// ciclo de vida, sem o custo de reiniciar o host. Só reconecta se a porta
-// realmente tiver caído (keepAlive chama conectarNativeHost se porta==null).
-setInterval(keepAlive, 20000); // 20s — mantém vivo pela porta existente
-
-// (2) Alarme: rede de segurança — o chrome.alarms REACORDA o worker mesmo que
-// ele tenha morrido (ex.: após hibernação do PC). Mínimo confiável ~1 min.
+// =========================================================================
+// MANTER O SERVICE WORKER VIVO NO MV3 — abordagem em CAMADAS.
+//
+// Fato (confirmado na pratica): no MV3 o Chrome mata o worker apos ~30s SEM
+// EVENTO. setInterval/setTimeout NAO contam como evento e morrem junto com o
+// worker — por isso o ping sozinho nao segurava e o host caia a cada ~20-30s
+// ("Stream da extensao fechado" no host.log).
+//
+// O que REALMENTE reacorda um worker morto e um EVENTO (chrome.alarms). E o
+// que o mantem vivo continuamente e RECEBER mensagens pela porta nativa.
+// Combinamos:
+//   (a) 3 alarmes escalonados (cada ~1 min, defasados ~20s) -> na pratica um
+//       dispara a cada ~20s, reacordando o worker antes dos 30s. (O minimo
+//       confiavel de um alarme e ~1 min; escalonar 3 da resolucao de 20s.)
+//   (b) a cada alarme, mandamos keepalive -> o host responde keepalive_ack ->
+//       a mensagem RECEBIDA conta como evento e renova o ciclo de vida.
+// =========================================================================
 try {
-  chrome.alarms.create(KEEPALIVE_ALARM, { periodInMinutes: 1 });
+  chrome.alarms.create("cc-ka-0", { periodInMinutes: 1 });
+  chrome.alarms.create("cc-ka-1", { delayInMinutes: 0.34, periodInMinutes: 1 });
+  chrome.alarms.create("cc-ka-2", { delayInMinutes: 0.67, periodInMinutes: 1 });
   chrome.alarms.onAlarm.addListener((a) => {
-    if (a.name === KEEPALIVE_ALARM) keepAlive();
+    if (a.name && a.name.indexOf("cc-ka-") === 0) keepAlive();
   });
 } catch (e) {
-  log("Falha ao criar alarme de keep-alive:", e.message);
+  log("Falha ao criar alarmes de keep-alive:", e.message);
 }
+
+// Reforço enquanto o worker ESTÁ vivo (não ressuscita, mas ajuda a não dormir
+// nos primeiros segundos após um evento).
+setInterval(keepAlive, 20000);
 
 // Conecta assim que o service worker sobe (em QUALQUER evento que o acorde).
 conectarNativeHost();

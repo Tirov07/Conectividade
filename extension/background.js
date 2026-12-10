@@ -234,7 +234,10 @@ async function atualizarProgressoLote(msg) {
  */
 async function consultarSelagem(pedido) {
   try {
+    const t0 = Date.now();
+    log(`[tempo] consultarSelagem início`);
     const aba = await garantirAbaCronotacografo();
+    log(`[tempo] aba pronta em ${Date.now() - t0}ms (abaId=${aba.id}, url=${aba.url || "?"})`);
 
     // A consulta atravessa recarregamentos de página (3 etapas). Por isso a
     // resposta NÃO volta pelo retorno do sendMessage, e sim por um
@@ -287,6 +290,7 @@ async function garantirAbaCronotacografo() {
   if (abas.length > 0) {
     // Reusa a primeira aba logada do cliente — e a traz pra frente para o
     // cliente ver o que está acontecendo (overlay "Consultando…").
+    log(`[tempo] reusando aba existente (${abas.length} aberta(s))`);
     await trazerParaFrente(abas[0]);
     return abas[0];
   }
@@ -294,6 +298,8 @@ async function garantirAbaCronotacografo() {
   // Nenhuma aba aberta — abre a página de consulta (ATIVA, já visível).
   // (Se a sessão não estiver logada, o site redireciona pro login; o
   // content.js detecta isso e devolve STATUS=false pedindo login manual.)
+  log(`[tempo] NENHUMA aba aberta — abrindo nova (vai esperar carregar)`);
+  const tAbrir = Date.now();
   const nova = await chrome.tabs.create({
     url: URL_CONSULTA_SELAGEM,
     active: true
@@ -302,6 +308,7 @@ async function garantirAbaCronotacografo() {
 
   // Espera a aba terminar de carregar.
   await esperarAbaCarregar(nova.id);
+  log(`[tempo] aba nova carregou em ${Date.now() - tAbrir}ms`);
   return nova;
 }
 

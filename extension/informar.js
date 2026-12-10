@@ -466,12 +466,14 @@
 
       if (!ehPaginaBusca() && !ehPaginaPreenchimento()) {
         // Não estamos na tela de informar: vai pra ela primeiro.
-        location.href = URL_INFORMAR;
+        // Responde ANTES de navegar (navegar fecha o canal); adia o
+        // location.href para o próximo tick para o sendResponse ser entregue.
         sendResponse({ status: "em_andamento" });
+        setTimeout(() => { location.href = URL_INFORMAR; }, 0);
         return true;
       }
-      processar();
       sendResponse({ status: "em_andamento" });
+      setTimeout(() => processar(), 0);
       return true;
     }
   });

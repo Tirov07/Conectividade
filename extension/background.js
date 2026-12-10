@@ -346,20 +346,44 @@ function esperarAbaCarregar(tabId) {
 }
 
 /**
- * Manda uma mensagem pro content.js daquela aba e espera a resposta.
- * Se o content.js ainda não estiver injetado (ex.: aba recém-aberta), injeta.
+ * DISPARA a mensagem pro content.js daquela aba. É só um "gatilho": a RESPOSTA
+ * real NÃO volta pelo retorno do sendMessage, e sim por um runtime.sendMessage
+ * posterior do content.js (com o idConsulta), porque o fluxo atravessa
+ * recarregamentos de página (busca → resultados → detalhes).
+ *
+ * Em TODAS as abas que interessam (cronotacografo.rbmlq.gov.br/*) o content.js
+ * JÁ está injetado pelo manifest (content_scripts, document_idle). Portanto NÃO
+ * reinjetamos: a reinjeção manual criava um 2º contexto/listener e, pior,
+ * acontecia bem no momento em que o content.js inicia a navegação para a página
+ * de busca — a navegação fecha o canal do sendMessage, o erro era confundido
+ * com "content script ausente", e o fluxo travava em "Injetando content.js"
+ * sem nunca resolver a consulta (bug "só funciona recarregando a extensão").
+ *
+ * Então: disparamos o sendMessage e IGNORAMOS a rejeição. Se o content.js
+ * realmente não responder, quem trata é o TIMEOUT da Promise da consulta
+ * (pendentes), não este disparo.
  */
 async function enviarParaContentScript(tabId, mensagem) {
   try {
-    return await chrome.tabs.sendMessage(tabId, mensagem);
+    await chrome.tabs.sendMessage(tabId, mensagem);
   } catch (e) {
-    // Content script ainda não presente — injeta e tenta de novo.
-    log("Injetando content.js na aba", tabId);
-    await chrome.scripting.executeScript({
-      target: { tabId },
-      files: ["content.js"]
-    });
-    return await chrome.tabs.sendMessage(tabId, mensagem);
+    // Esperado quando o content.js recebe a ação e navega na mesma hora
+    // (location.href) — o canal fecha antes do sendResponse chegar. NÃO é
+    // falha: a resposta virá por runtime.sendMessage (idConsulta) ou, em caso
+    // de falha real, pelo timeout. Só registramos para diagnóstico.
+    log("sendMessage não retornou (provável navegação da aba) — seguindo:", e.message);
+
+    // Defesa para o caso raro de a aba estar numa página fora do padrão de
+    // content_scripts do manifest (não deveria acontecer em cronotacografo/*):
+    // injeta uma vez, sem re-tentar, e deixa o content.js assumir.
+    try {
+      await chrome.scripting.executeScript({
+        target: { tabId },
+        files: ["util.js", "overlay.js", "content.js", "informar.js", "informar_ensaio.js"]
+      });
+    } catch (_) {
+      // Já estava injetado (o normal) — ignora.
+    }
   }
 }
 

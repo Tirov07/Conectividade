@@ -22,12 +22,22 @@
 const NATIVE_HOST_NAME = "com.canada.conectividade";
 const BASE_URL = "https://cronotacografo.rbmlq.gov.br";
 const URL_CONSULTA_SELAGEM = `${BASE_URL}/selagens/consultar`;
+const URL_INFORMAR_SELAGEM = `${BASE_URL}/selagens/informar`;
+const URL_ENSAIO_PADRAO = `${BASE_URL}/ensaios/informar`;
 
 let porta = null; // conexão persistente com o native host
 
 // Consultas em andamento, aguardando o content.js terminar as 3 etapas.
 // chave = id do pedido (vindo do native host) -> { resolve }
 const pendentes = new Map();
+
+// Tarefa pendente POR ABA: o que o content.js deve fazer assim que carregar na
+// página certa. O background NAVEGA a aba (chrome.tabs.update) e deixa aqui a
+// instrução; quando o content.js carrega, ele PERGUNTA (__pedir_tarefa) e
+// recebe isto. Isso torna a aba REUSADA tão confiável quanto a aba nova: não
+// dependemos de um sendMessage chegar numa página que está prestes a navegar,
+// nem de sessionStorage residual. chave = tabId -> { acao, ...dados }.
+const tarefaPorAba = new Map();
 
 /**
  * Conecta no native host e mantém a conexão viva. Se cair, tenta reconectar.
@@ -111,32 +121,26 @@ async function onMensagemDoHost(msg) {
  */
 async function informarSelagem(pedido) {
   try {
-    const aba = await garantirAbaCronotacografo();
+    const idConsulta = `i-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
-    const resultado = await new Promise((resolve, reject) => {
-      const idConsulta = `i-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-
-      // Informar selagem pode demorar (3 AJAX encadeados + preenchimento).
+    // Informar selagem pode demorar (3 AJAX encadeados + preenchimento).
+    const promessa = new Promise((resolve, reject) => {
       const timeout = setTimeout(() => {
         pendentes.delete(idConsulta);
         reject(new Error("Tempo esgotado ao informar a selagem."));
       }, 115000);
-
       pendentes.set(idConsulta, { resolve, timeout });
-
-      // Dispara-e-segue: a resposta vem por runtime.sendMessage (idConsulta);
-      // uma rejeição do sendMessage (navegação da aba) NÃO deve matar esta
-      // Promise — quem trata falha real é o timeout acima.
-      enviarParaContentScript(aba.id, {
-        acao: "informar_selagem",
-        idConsulta,
-        veiculo: pedido.veiculo,
-        equipamento: pedido.equipamento,
-        selagem: pedido.selagem
-      });
     });
 
-    return resultado;
+    await prepararAbaParaTarefa(URL_INFORMAR_SELAGEM, {
+      acao: "informar_selagem",
+      idConsulta,
+      veiculo: pedido.veiculo,
+      equipamento: pedido.equipamento,
+      selagem: pedido.selagem
+    });
+
+    return await promessa;
   } catch (e) {
     log("Erro ao informar selagem:", e.message);
     return { status: false, message: `Erro ao informar selagem: ${e.message}` };
@@ -150,31 +154,30 @@ async function informarSelagem(pedido) {
  */
 async function informarEnsaio(pedido) {
   try {
-    const aba = await garantirAbaCronotacografo();
+    const idConsulta = `e-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
-    const resultado = await new Promise((resolve, reject) => {
-      const idConsulta = `e-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-
+    const promessa = new Promise((resolve, reject) => {
       const timeout = setTimeout(() => {
         pendentes.delete(idConsulta);
         reject(new Error("Tempo esgotado ao informar o ensaio."));
       }, 115000);
-
       pendentes.set(idConsulta, { resolve, timeout });
-
-      // Dispara-e-segue: resposta por runtime.sendMessage (idConsulta); falha
-      // real é tratada pelo timeout acima, não pela rejeição do sendMessage.
-      enviarParaContentScript(aba.id, {
-        acao: "informar_ensaio",
-        idConsulta,
-        url: pedido.url,
-        selagem: pedido.selagem,
-        ensaio: pedido.ensaio,
-        veiculo: pedido.veiculo
-      });
     });
 
-    return resultado;
+    // A URL alvo do ensaio pode vir no pedido (link específico); senão, o
+    // padrão. O content.js (informar_ensaio.js) também aceita a mesma url.
+    const urlEnsaio = (pedido.url && /^https?:\/\//.test(pedido.url)) ? pedido.url : URL_ENSAIO_PADRAO;
+
+    await prepararAbaParaTarefa(urlEnsaio, {
+      acao: "informar_ensaio",
+      idConsulta,
+      url: pedido.url,
+      selagem: pedido.selagem,
+      ensaio: pedido.ensaio,
+      veiculo: pedido.veiculo
+    });
+
+    return await promessa;
   } catch (e) {
     log("Erro ao informar ensaio:", e.message);
     return { status: false, message: `Erro ao informar ensaio: ${e.message}` };
@@ -234,41 +237,34 @@ async function consultarSelagem(pedido) {
   try {
     const t0 = Date.now();
     log(`[tempo] consultarSelagem início`);
-    const aba = await garantirAbaCronotacografo();
-    log(`[tempo] aba pronta em ${Date.now() - t0}ms (abaId=${aba.id}, url=${aba.url || "?"})`);
+    const idConsulta = `c-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
-    // A consulta atravessa recarregamentos de página (3 etapas). Por isso a
-    // resposta NÃO volta pelo retorno do sendMessage, e sim por um
-    // runtime.sendMessage posterior do content.js (com o id da consulta).
-    // Montamos uma Promise que o ouvinte de mensagens resolve quando chegar.
-    const resultado = await new Promise((resolve, reject) => {
-      const idConsulta = `c-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-
-      // 70s: um pouco abaixo dos 75s que o host espera por placa, para que a
-      // extensão responda (com erro) ANTES de o host desistir — assim, num
-      // lote, a placa vira StatusConsulta=False e a consulta segue para a
-      // próxima em vez de o host estourar o tempo sozinho.
+    // Registra a Promise ANTES de preparar a aba: a resposta chega por
+    // runtime.sendMessage (idConsulta) quando o content.js termina as 3 etapas.
+    const promessa = new Promise((resolve, reject) => {
+      // 70s: um pouco abaixo dos 75s que o host espera por placa.
       const timeout = setTimeout(() => {
         pendentes.delete(idConsulta);
         reject(new Error("Tempo esgotado aguardando a resposta da consulta."));
       }, 70000);
-
       pendentes.set(idConsulta, { resolve, timeout });
-
-      // Dispara-e-segue: a resposta vem por runtime.sendMessage (idConsulta).
-      // Uma rejeição do sendMessage (a aba navega para a página de busca e
-      // fecha o canal) é ESPERADA e NÃO deve matar esta Promise — era isso que
-      // fazia a consulta na aba reusada falhar. Falha real cai no timeout.
-      enviarParaContentScript(aba.id, {
-        acao: "consultar_selagem",
-        idConsulta,
-        placa: (pedido.placa || "").trim(),
-        chassi: (pedido.chassi || "").trim(),
-        renavam: (pedido.renavam || "").trim()
-      });
     });
 
-    return resultado; // { status, dados?, message }
+    // O background NAVEGA a aba (reusada ou nova) para a página de consulta e
+    // espera carregar; o content.js pega a tarefa ao carregar (via __pedir_tarefa)
+    // e executa. Antes, a aba reusada recebia um sendMessage numa página
+    // residual e, nessa máquina do cliente, não assumia — por isso "só funciona
+    // fechando a aba" (o que forçava o caminho de aba nova).
+    const aba = await prepararAbaParaTarefa(URL_CONSULTA_SELAGEM, {
+      acao: "consultar_selagem",
+      idConsulta,
+      placa: (pedido.placa || "").trim(),
+      chassi: (pedido.chassi || "").trim(),
+      renavam: (pedido.renavam || "").trim()
+    });
+    log(`[tempo] aba pronta em ${Date.now() - t0}ms (abaId=${aba.id}, url=${aba.url || "?"})`);
+
+    return await promessa; // { status, dados?, message }
   } catch (e) {
     log("Erro na consulta:", e.message);
     return {
@@ -279,34 +275,24 @@ async function consultarSelagem(pedido) {
 }
 
 /**
- * Encontra uma aba já aberta no cronotacografo (pra reusar a sessão logada) ou
- * abre uma nova na página de consulta de selagem.
+ * Garante que EXISTE uma aba do cronotacografo (reusando a já aberta, logada,
+ * ou abrindo uma). NÃO espera carregar nem fixa a URL final: quem navega para a
+ * página da operação e espera o load é o prepararAbaParaTarefa (chamador). Para
+ * aba nova, abrimos direto na URL de consulta só para já estar no domínio.
  */
 async function garantirAbaCronotacografo() {
   const abas = await chrome.tabs.query({ url: `${BASE_URL}/*` });
 
   if (abas.length > 0) {
-    // Reusa a primeira aba logada do cliente — e a traz pra frente para o
-    // cliente ver o que está acontecendo (overlay "Consultando…").
     log(`[tempo] reusando aba existente (${abas.length} aberta(s))`);
-    await trazerParaFrente(abas[0]);
     return abas[0];
   }
 
-  // Nenhuma aba aberta — abre a página de consulta (ATIVA, já visível).
-  // (Se a sessão não estiver logada, o site redireciona pro login; o
-  // content.js detecta isso e devolve STATUS=false pedindo login manual.)
-  log(`[tempo] NENHUMA aba aberta — abrindo nova (vai esperar carregar)`);
-  const tAbrir = Date.now();
-  const nova = await chrome.tabs.create({
-    url: URL_CONSULTA_SELAGEM,
-    active: true
-  });
-  await trazerParaFrente(nova);
-
-  // Espera a aba terminar de carregar.
-  await esperarAbaCarregar(nova.id);
-  log(`[tempo] aba nova carregou em ${Date.now() - tAbrir}ms`);
+  // Nenhuma aba aberta — abre uma no domínio (o prepararAbaParaTarefa depois
+  // navega para a URL da operação e espera carregar). Se a sessão não estiver
+  // logada, o site redireciona pro login e o content.js devolve STATUS=false.
+  log(`[tempo] NENHUMA aba aberta — abrindo nova`);
+  const nova = await chrome.tabs.create({ url: URL_CONSULTA_SELAGEM, active: true });
   return nova;
 }
 
@@ -330,49 +316,62 @@ async function trazerParaFrente(aba) {
   }
 }
 
-function esperarAbaCarregar(tabId) {
+function esperarAbaCarregar(tabId, timeoutMs = 30000) {
   return new Promise((resolve) => {
+    let pronto = false;
+    const finalizar = () => {
+      if (pronto) return;
+      pronto = true;
+      chrome.tabs.onUpdated.removeListener(ouvinte);
+      clearTimeout(t);
+      resolve();
+    };
     function ouvinte(id, info) {
-      if (id === tabId && info.status === "complete") {
-        chrome.tabs.onUpdated.removeListener(ouvinte);
-        resolve();
-      }
+      if (id === tabId && info.status === "complete") finalizar();
     }
     chrome.tabs.onUpdated.addListener(ouvinte);
+    // NÃO checamos o status atual logo de cara de propósito: esta função é
+    // chamada SEMPRE logo após um chrome.tabs.update (que acabou de iniciar uma
+    // navegação), então um 'complete' imediato seria o da PÁGINA VELHA. Confiamos
+    // no próximo evento 'complete' do onUpdated. O timeout é a rede de segurança
+    // caso o evento não venha.
+    const t = setTimeout(finalizar, timeoutMs);
   });
 }
 
 /**
- * DISPARA a mensagem pro content.js daquela aba. É só um "gatilho": a RESPOSTA
- * real NÃO volta pelo retorno do sendMessage, e sim por um runtime.sendMessage
- * posterior do content.js (com o idConsulta), porque o fluxo atravessa
- * recarregamentos de página (busca → resultados → detalhes).
+ * Garante uma aba do Cronotacógrafo CARREGADA na URL alvo e registra a TAREFA
+ * que o content.js deve executar assim que carregar (ele pergunta via
+ * __pedir_tarefa). Serve igual para aba REUSADA e aba NOVA — o background é
+ * quem navega (chrome.tabs.update), então não dependemos de o content.js
+ * conseguir navegar a partir de uma página residual.
  *
- * Em TODAS as abas que interessam (cronotacografo.rbmlq.gov.br/*) o content.js
- * JÁ está injetado pelo manifest (content_scripts, document_idle). Portanto NÃO
- * reinjetamos: a reinjeção manual criava um 2º contexto/listener e, pior,
- * acontecia bem no momento em que o content.js inicia a navegação para a página
- * de busca — a navegação fecha o canal do sendMessage, o erro era confundido
- * com "content script ausente", e o fluxo travava em "Injetando content.js"
- * sem nunca resolver a consulta (bug "só funciona recarregando a extensão").
- *
- * Então: disparamos o sendMessage e IGNORAMOS a rejeição. Se o content.js
- * realmente não responder, quem trata é o TIMEOUT da Promise da consulta
- * (pendentes), não este disparo.
+ * urlAlvo: página onde a operação começa (busca/consulta).
+ * tarefa:  { acao, ... } entregue ao content.js quando ele pedir.
  */
-function enviarParaContentScript(tabId, mensagem) {
-  // Dispara e SEGUE. Não aguardamos (await) nem reinjetamos: em
-  // cronotacografo.rbmlq.gov.br/* o content.js já está presente (manifest), e
-  // ao receber a ação ele normalmente NAVEGA (location.href) para a página de
-  // busca — a navegação fecha o canal e o sendMessage rejeita com "message
-  // channel closed". Isso é ESPERADO e benigno. Reinjetar aqui (como se fazia)
-  // criava um 2º contexto na página em transição e quebrava o reuso da aba
-  // ("precisa fechar a página pra funcionar"). A resposta real da consulta vem
-  // sempre por runtime.sendMessage (idConsulta); falhas reais caem no timeout.
-  chrome.tabs.sendMessage(tabId, mensagem).catch((e) => {
-    log("sendMessage não retornou (provável navegação da aba) — seguindo:", e.message);
-  });
+async function prepararAbaParaTarefa(urlAlvo, tarefa) {
+  const aba = await garantirAbaCronotacografo();
+
+  // Registra a tarefa ANTES de navegar, para já estar disponível quando o
+  // content.js carregar e perguntar.
+  tarefaPorAba.set(aba.id, tarefa);
+
+  // Navega a aba para a URL alvo (o background faz a navegação — robusto).
+  // Mesmo que a aba já esteja em cronotacografo, forçamos a ida à página de
+  // início da operação, garantindo um content.js "fresco" e no estado certo.
+  try {
+    await chrome.tabs.update(aba.id, { url: urlAlvo, active: true });
+  } catch (e) {
+    log("Falha ao navegar a aba para a URL alvo:", e.message);
+  }
+  await esperarAbaCarregar(aba.id);
+  await trazerParaFrente(aba);
+  return aba;
 }
+
+// (A antiga enviarParaContentScript foi removida: as operações agora navegam a
+//  aba via prepararAbaParaTarefa e o content.js puxa a tarefa por __pedir_tarefa,
+//  em vez de receber um sendMessage numa página em transição.)
 
 // Responde ao popup com o status da conexão com o native host.
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
@@ -384,6 +383,27 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   // reexibir o overlay após o recarregamento de página).
   if (msg && msg.__pedir_progresso_lote) {
     sendResponse({ progresso: ultimoProgressoLote });
+    return true;
+  }
+  // content.js/informar*.js perguntam, ao carregar na página alvo, se há uma
+  // tarefa pendente para ESTA aba (consulta/informar/ensaio que o background
+  // acabou de navegar). Entregamos e REMOVEMOS (consumo único) para a tarefa
+  // não ser reexecutada nos recarregamentos das etapas seguintes.
+  if (msg && msg.__pedir_tarefa) {
+    // Três content scripts rodam na mesma página (content/informar/
+    // informar_ensaio) e TODOS perguntam. Só entregamos (e removemos) a tarefa
+    // ao script cuja ação CASA com a tarefa pendente — assim o consumo único
+    // não "rouba" a tarefa do script errado. msg.aceita = lista de ações que
+    // o solicitante sabe tratar.
+    const tabId = _sender && _sender.tab && _sender.tab.id;
+    const tarefa = tabId != null ? tarefaPorAba.get(tabId) : null;
+    const aceita = Array.isArray(msg.aceita) ? msg.aceita : [];
+    if (tarefa && aceita.includes(tarefa.acao)) {
+      tarefaPorAba.delete(tabId);
+      sendResponse({ tarefa });
+    } else {
+      sendResponse({ tarefa: null });
+    }
     return true;
   }
 });

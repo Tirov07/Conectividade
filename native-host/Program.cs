@@ -3,7 +3,7 @@ using System.Text.Json;
 using System.Xml;
 using System.Xml.Serialization;
 
-namespace ConectividadeHost;
+namespace Conectividade;
 
 /// <summary>
 /// Native host da Conectividade Canadá.
@@ -28,7 +28,7 @@ public static class Program
     // Pastas padrão. Podem ser sobrescritas por variáveis de ambiente
     // Versão do host (acompanha a versão da extensão). Atualize junto com o
     // manifest.json ao liberar uma nova build.
-    private const string VersaoHost = "0.7.0";
+    private const string VersaoHost = "0.7.1";
 
     // Trazer a janela do navegador para a frente ao iniciar cada operação?
     // false (padrão) = roda em segundo plano, NÃO rouba o foco (o usuário pode

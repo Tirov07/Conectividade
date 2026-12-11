@@ -2,7 +2,7 @@ using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
 
-namespace ConectividadeHost;
+namespace Conectividade;
 
 /// <summary>
 /// Implementa o protocolo de Native Messaging do Chrome sobre stdin/stdout.

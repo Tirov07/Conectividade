@@ -6,7 +6,7 @@ registro). Feito com **Inno Setup** (gratuito).
 
 ## Você NÃO precisa instalar .NET no cliente
 
-O `ConectividadeHost.exe` é compilado **self-contained** (`--self-contained
+O `Conectividade.exe` é compilado **self-contained** (`--self-contained
 true`), ou seja, o .NET vai **embutido** no próprio `.exe`. O cliente não precisa
 ter .NET instalado. Por isso o Setup só copia arquivos e registra — nada de
 instalar runtime.
@@ -18,7 +18,7 @@ instalar runtime.
    ```
    native-host\gerar-exe.bat
    ```
-   Isso cria `native-host\bin\Release\net8.0-windows\win-x64\publish\ConectividadeHost.exe`.
+   Isso cria `native-host\bin\Release\net8.0-windows\win-x64\publish\Conectividade.exe`.
 3. **Abra** o arquivo `instalador\inno\Conectividade.iss` no Inno Setup.
 4. Clique em **Compile** (ou menu Build → Compile / `Ctrl+F9`).
 5. O instalador final sai em:

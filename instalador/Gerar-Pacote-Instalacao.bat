@@ -6,7 +6,7 @@ REM  Monta uma pasta ENXUTA (dist\) so com o necessario para instalar no cliente
 REM  e gera um ZIP pronto para levar. O cliente NAO precisa da pasta do projeto.
 REM
 REM  Conteudo do pacote gerado (dist\):
-REM    - ConectividadeHost.exe      (compilado)
+REM    - Conectividade.exe      (compilado)
 REM    - extension\                 (a extensao)
 REM    - Instalar-Conectividade.bat (o instalador)
 REM    - LEIA-ME.txt
@@ -38,9 +38,9 @@ if %errorlevel%==0 (
     echo    [AVISO] "dotnet" nao encontrado. Vou tentar usar um .exe ja compilado.
 )
 
-set "EXE=%RAIZ%\native-host\bin\Release\net8.0-windows\win-x64\publish\ConectividadeHost.exe"
+set "EXE=%RAIZ%\native-host\bin\Release\net8.0-windows\win-x64\publish\Conectividade.exe"
 if not exist "%EXE%" (
-    echo    [ERRO] Nao encontrei o ConectividadeHost.exe compilado em:
+    echo    [ERRO] Nao encontrei o Conectividade.exe compilado em:
     echo           %EXE%
     echo           Instale o .NET 8 SDK e rode de novo, ou compile antes.
     pause & exit /b 1
@@ -52,7 +52,7 @@ if exist "%DIST%" rmdir /s /q "%DIST%"
 mkdir "%DIST%"
 mkdir "%DIST%\extension"
 
-copy /y "%EXE%" "%DIST%\ConectividadeHost.exe" >nul
+copy /y "%EXE%" "%DIST%\Conectividade.exe" >nul
 xcopy /e /i /y "%RAIZ%\extension" "%DIST%\extension" >nul
 copy /y "%~dp0Instalar-Conectividade.bat" "%DIST%\Instalar-Conectividade.bat" >nul
 

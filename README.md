@@ -38,7 +38,7 @@ A proposta usa **o Chrome que o cliente já tem aberto e logado**:
       │                      │  grava RESPOSTA.xml
       ▼                      │
  ┌──────────────────────────────────────┐
- │  Native Host (C#)  ConectividadeHost  │  ← lê req / escreve resp
+ │  Native Host (C#)  Conectividade  │  ← lê req / escreve resp
  │  - vigia C:\sga\req (FileSystemWatcher)│
  │  - fala com a extensão (Native Msg)    │
  └──────────────────────────────────────┘
@@ -93,7 +93,7 @@ Conectividade/
 │   ├── popup.html / popup.js        indicadores de status
 │   └── icons/
 ├── native-host/                     Programa C# (.NET 8)
-│   ├── ConectividadeHost.csproj
+│   ├── Conectividade.csproj
 │   ├── Program.cs                   watcher de C:\sga\req + fluxo
 │   ├── NativeMessaging.cs           protocolo stdin/stdout do Chrome
 │   ├── XmlModels.cs                 classes dos XMLs (envio/retorno)
@@ -121,7 +121,7 @@ dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=
 ```
 
 O `.exe` sai em
-`native-host\bin\Release\net8.0-windows\win-x64\publish\ConectividadeHost.exe`.
+`native-host\bin\Release\net8.0-windows\win-x64\publish\Conectividade.exe`.
 Copie-o para `C:\sga\conectividade\` e **recarregue a extensão** em
 `chrome://extensions` (isso reinicia o host com a versão nova).
 
@@ -138,7 +138,7 @@ descompactada:
 ### 3. Registrar o native host
 
 1. Edite `native-host/install/com.canada.conectividade.json`:
-   - `path`: caminho do `.exe` (ex.: `C:\\sga\\conectividade\\ConectividadeHost.exe`)
+   - `path`: caminho do `.exe` (ex.: `C:\\sga\\conectividade\\Conectividade.exe`)
    - `allowed_origins`: troque `SUBSTITUA_PELO_ID_DA_EXTENSAO` pelo ID copiado no passo 2
 2. Copie esse JSON para `C:\sga\conectividade\`
 3. Edite e execute `registrar-host.reg` (ajuste o caminho do JSON) — ou crie a

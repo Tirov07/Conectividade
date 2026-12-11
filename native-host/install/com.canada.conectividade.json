@@ -1,7 +1,7 @@
 {
   "name": "com.canada.conectividade",
   "description": "Native host da Conectividade Canadá (ponte SGA <-> extensão Cronotacógrafo)",
-  "path": "C:\\sga\\conectividade\\ConectividadeHost.exe",
+  "path": "C:\\sga\\conectividade\\Conectividade.exe",
   "type": "stdio",
   "allowed_origins": [
     "chrome-extension://ihogejnbghlibacfddedfpledjjlehhj/"

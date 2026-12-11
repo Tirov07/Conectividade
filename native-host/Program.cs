@@ -28,7 +28,7 @@ public static class Program
     // Pastas padrão. Podem ser sobrescritas por variáveis de ambiente
     // Versão do host (acompanha a versão da extensão). Atualize junto com o
     // manifest.json ao liberar uma nova build.
-    private const string VersaoHost = "0.6.3";
+    private const string VersaoHost = "0.7.0";
 
     // Trazer a janela do navegador para a frente ao iniciar cada operação?
     // false (padrão) = roda em segundo plano, NÃO rouba o foco (o usuário pode

@@ -26,7 +26,7 @@
 
 #define MyAppName "Conectividade Canada"
 ; Mantenha igual a versao do extension\manifest.json e do VersaoHost (Program.cs).
-#define MyAppVersion "0.6.3"
+#define MyAppVersion "0.7.0"
 #define MyPublisher "Canada Informatica"
 #define IdExtensao "ihogejnbghlibacfddedfpledjjlehhj"
 #define HostName "com.canada.conectividade"

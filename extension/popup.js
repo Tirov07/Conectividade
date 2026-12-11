@@ -83,3 +83,123 @@ atualizarLote();
 // Enquanto o popup está aberto, atualiza o status e o progresso periodicamente.
 setInterval(atualizarStatus, 2000);
 setInterval(atualizarLote, 1000);
+
+// ===========================================================================
+// AJUDA — busca de passo a passo do SGA
+// ===========================================================================
+// O conteúdo vem de ajuda.json (embutido na extensão). Para adicionar/editar um
+// passo a passo, basta editar esse arquivo — não precisa mexer neste código.
+// A busca casa o termo digitado com o título e as palavras-chave de cada item.
+
+let ITENS_AJUDA = [];
+
+/** Normaliza texto para busca: minúsculas e sem acentos. */
+function normalizar(s) {
+  return (s || "")
+    .toString()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+}
+
+async function carregarAjuda() {
+  try {
+    const url = chrome.runtime.getURL("ajuda.json");
+    const resp = await fetch(url);
+    const dados = await resp.json();
+    ITENS_AJUDA = Array.isArray(dados.itens) ? dados.itens : [];
+  } catch (e) {
+    ITENS_AJUDA = [];
+  }
+  // Com a lista carregada, renderiza conforme o termo atual (vazio = mostra tudo).
+  const campo = document.getElementById("busca-ajuda");
+  renderizarAjuda(campo ? campo.value : "");
+}
+
+/** Filtra os itens pelo termo (título + palavras-chave + passos). */
+function filtrarItens(termo) {
+  const t = normalizar(termo);
+  if (!t) return ITENS_AJUDA;
+
+  // Cada "palavra" digitada precisa casar em algum campo do item (AND entre
+  // palavras) — assim "cancelar boleto" encontra o item de cancelar boleto.
+  const termos = t.split(/\s+/).filter(Boolean);
+
+  return ITENS_AJUDA.filter((item) => {
+    const alvo = normalizar(
+      [item.titulo, (item.palavras || []).join(" "), (item.passos || []).join(" ")].join(" ")
+    );
+    return termos.every((p) => alvo.includes(p));
+  });
+}
+
+function renderizarAjuda(termo) {
+  const lista = document.getElementById("ajuda-lista");
+  if (!lista) return;
+
+  const itens = filtrarItens(termo);
+  lista.innerHTML = "";
+
+  if (itens.length === 0) {
+    const vazio = document.createElement("div");
+    vazio.className = "ajuda-vazio";
+    vazio.textContent = normalizar(termo)
+      ? "Nenhum passo a passo encontrado para esse termo."
+      : "Digite para pesquisar um passo a passo.";
+    lista.appendChild(vazio);
+    return;
+  }
+
+  for (const item of itens) {
+    const box = document.createElement("div");
+    box.className = "ajuda-item";
+
+    const botao = document.createElement("button");
+    botao.className = "ajuda-titulo";
+    botao.type = "button";
+    const rotulo = document.createElement("span");
+    rotulo.textContent = item.titulo || "(sem título)";
+    const seta = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    seta.setAttribute("class", "seta");
+    seta.setAttribute("viewBox", "0 0 24 24");
+    seta.setAttribute("width", "15");
+    seta.setAttribute("height", "15");
+    seta.setAttribute("fill", "none");
+    seta.setAttribute("stroke", "currentColor");
+    seta.setAttribute("stroke-width", "2.2");
+    seta.setAttribute("stroke-linecap", "round");
+    seta.setAttribute("stroke-linejoin", "round");
+    seta.innerHTML = '<path d="M9 6l6 6-6 6"></path>';
+    botao.appendChild(rotulo);
+    botao.appendChild(seta);
+
+    const passos = document.createElement("ol");
+    passos.className = "ajuda-passos";
+    for (const p of item.passos || []) {
+      const li = document.createElement("li");
+      li.textContent = p;
+      passos.appendChild(li);
+    }
+
+    botao.addEventListener("click", () => {
+      box.classList.toggle("aberto");
+    });
+
+    box.appendChild(botao);
+    box.appendChild(passos);
+    lista.appendChild(box);
+
+    // Se houver busca ativa e um único resultado, já abre expandido (atalho útil).
+    if (normalizar(termo) && itens.length === 1) box.classList.add("aberto");
+  }
+}
+
+// Liga a caixa de busca.
+(() => {
+  const campo = document.getElementById("busca-ajuda");
+  if (campo) {
+    campo.addEventListener("input", (e) => renderizarAjuda(e.target.value));
+  }
+  carregarAjuda();
+})();

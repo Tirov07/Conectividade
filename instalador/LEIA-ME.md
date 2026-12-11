@@ -12,7 +12,7 @@ instalador\Gerar-Pacote-Instalacao.bat
 ```
 
 Ele compila o `.exe`, monta uma pasta enxuta `instalador\dist\` (só com o
-`ConectividadeHost.exe`, a pasta `extension\`, o `Instalar-Conectividade.bat` e
+`Conectividade.exe`, a pasta `extension\`, o `Instalar-Conectividade.bat` e
 um `LEIA-ME.txt`) e gera o `ConectividadeCanada-Instalador.zip`.
 
 **Leve só esse ZIP** para o cliente, descompacte e rode o `.bat` de dentro dele.
@@ -22,7 +22,7 @@ um `LEIA-ME.txt`) e gera o `ConectividadeCanada-Instalador.zip`.
 
 `Instalar-Conectividade.bat` (duplo-clique):
 
-1. Copia o `ConectividadeHost.exe` para `C:\sga\conectividade\`.
+1. Copia o `Conectividade.exe` para `C:\sga\conectividade\`.
 2. Copia os arquivos da extensão para `C:\sga\conectividade\extension\`.
 3. Gera o manifesto do native host (`com.canada.conectividade.json`) já com o
    caminho certo do `.exe` e o **ID fixo da extensão**.
@@ -33,7 +33,7 @@ extensão em `chrome://extensions` → *Modo do desenvolvedor* → *Carregar sem
 compactação* → selecionar `C:\sga\conectividade\extension`.
 
 > Antes de distribuir, gere o `.exe`: rode `native-host\gerar-exe.bat` e copie o
-> `ConectividadeHost.exe` para junto do instalador (ou deixe o projeto inteiro;
+> `Conectividade.exe` para junto do instalador (ou deixe o projeto inteiro;
 > o `.bat` procura o `.exe` em `..\native-host\...\publish\` também).
 
 ## Por que o ID da extensão é fixo

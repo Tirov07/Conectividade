@@ -1,4 +1,4 @@
-namespace ConectividadeHost;
+namespace Conectividade;
 
 /// <summary>
 /// Logger simples em arquivo, com RESET automático por tamanho.

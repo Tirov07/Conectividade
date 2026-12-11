@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 
-namespace ConectividadeHost;
+namespace Conectividade;
 
 /// <summary>
 /// Traz a janela do Chrome (ou Edge) para a frente quando uma operação começa,

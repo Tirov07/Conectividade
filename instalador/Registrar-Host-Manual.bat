@@ -7,7 +7,7 @@ REM  Edge, caso o Setup nao tenha criado a chave (ex.: redirecionamento 32/64
 REM  bits). Use para testar/consertar rapidamente SEM recompilar o instalador.
 REM
 REM  Pre-requisito: os arquivos ja devem estar em C:\sga\conectividade\
-REM  (ConectividadeHost.exe + extension\). Se instalou pelo Setup, ja estao.
+REM  (Conectividade.exe + extension\). Se instalou pelo Setup, ja estao.
 REM
 REM  Rode como ADMINISTRADOR (botao direito > Executar como administrador)
 REM  para gravar em HKLM. Ele tambem grava em HKCU (nao exige admin).
@@ -17,7 +17,7 @@ set "DESTINO=C:\sga\conectividade"
 set "HOST_NAME=com.canada.conectividade"
 set "ID_EXTENSAO=ihogejnbghlibacfddedfpledjjlehhj"
 set "MANIFESTO=%DESTINO%\%HOST_NAME%.json"
-set "EXE=%DESTINO%\ConectividadeHost.exe"
+set "EXE=%DESTINO%\Conectividade.exe"
 
 echo.
 echo === Registrar native host da Conectividade ===

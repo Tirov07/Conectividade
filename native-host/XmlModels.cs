@@ -1,6 +1,6 @@
 using System.Xml.Serialization;
 
-namespace ConectividadeHost;
+namespace Conectividade;
 
 // Modelos que espelham EXATAMENTE os XMLs trocados com o SGA.
 // Namespace padrão de todos os elementos: "www.canainfo.com.br".

@@ -2,7 +2,7 @@
 ;  Conectividade.iss  -  Script do Inno Setup para gerar o Setup.exe unico.
 ;
 ;  O QUE O SETUP FAZ (duplo-clique no cliente):
-;    1. Copia o ConectividadeHost.exe para C:\sga\conectividade\
+;    1. Copia o Conectividade.exe para C:\sga\conectividade\
 ;    2. Copia a pasta da extensao para C:\sga\conectividade\extension\
 ;    3. Gera o manifesto do native host (com.canada.conectividade.json) com o
 ;       caminho certo e o ID FIXO da extensao
@@ -26,7 +26,7 @@
 
 #define MyAppName "Conectividade Canada"
 ; Mantenha igual a versao do extension\manifest.json e do VersaoHost (Program.cs).
-#define MyAppVersion "0.7.0"
+#define MyAppVersion "0.7.1"
 #define MyPublisher "Canada Informatica"
 #define IdExtensao "ihogejnbghlibacfddedfpledjjlehhj"
 #define HostName "com.canada.conectividade"
@@ -62,7 +62,7 @@ Name: "brazilianportuguese"; MessagesFile: "compiler:Languages\BrazilianPortugue
 
 [Files]
 ; O .exe self-contained do native host. Ajuste o caminho se necessario.
-Source: "..\..\native-host\bin\Release\net8.0-windows\win-x64\publish\ConectividadeHost.exe"; DestDir: "{#Destino}"; Flags: ignoreversion
+Source: "..\..\native-host\bin\Release\net8.0-windows\win-x64\publish\Conectividade.exe"; DestDir: "{#Destino}"; Flags: ignoreversion
 ; A pasta inteira da extensao (todos os arquivos e subpastas, ex. icons).
 Source: "..\..\extension\*"; DestDir: "{#Destino}\extension"; Flags: ignoreversion recursesubdirs createallsubdirs
 
@@ -84,7 +84,7 @@ procedure GerarManifestoHost();
 var
   caminhoJson, conteudo, exePath: string;
 begin
-  exePath := ExpandConstant('{#Destino}\ConectividadeHost.exe');
+  exePath := ExpandConstant('{#Destino}\Conectividade.exe');
   // No JSON do Chrome o caminho usa barra dupla.
   StringChangeEx(exePath, '\', '\\', True);
   conteudo :=

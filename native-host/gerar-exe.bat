@@ -1,6 +1,6 @@
 @echo off
 REM ===========================================================================
-REM  gerar-exe.bat  -  Gera o ConectividadeHost.exe (native host) e, opcional-
+REM  gerar-exe.bat  -  Gera o Conectividade.exe (native host) e, opcional-
 REM  mente, copia para C:\sga\conectividade\.
 REM
 REM  Como usar: de um duplo-clique neste arquivo (ou rode no terminal, dentro
@@ -15,7 +15,7 @@ set "DESTINO=C:\sga\conectividade"
 
 echo.
 echo ============================================================
-echo  Gerando o ConectividadeHost.exe ...
+echo  Gerando o Conectividade.exe ...
 echo ============================================================
 echo.
 
@@ -42,7 +42,7 @@ if errorlevel 1 (
 )
 
 set "PUBLISH=%~dp0bin\Release\net8.0-windows\win-x64\publish"
-set "EXE=%PUBLISH%\ConectividadeHost.exe"
+set "EXE=%PUBLISH%\Conectividade.exe"
 
 echo.
 echo ============================================================
@@ -63,7 +63,7 @@ REM Pergunta se quer copiar para a pasta de destino.
 set /p "COPIAR=Copiar o .exe para %DESTINO% agora? (S/N): "
 if /i "%COPIAR%"=="S" (
     if not exist "%DESTINO%" mkdir "%DESTINO%"
-    copy /y "%EXE%" "%DESTINO%\ConectividadeHost.exe" >nul
+    copy /y "%EXE%" "%DESTINO%\Conectividade.exe" >nul
     if errorlevel 1 (
         echo.
         echo [ERRO] Nao foi possivel copiar. O host pode estar em uso.
@@ -71,7 +71,7 @@ if /i "%COPIAR%"=="S" (
         echo        arquivo manualmente.
     ) else (
         echo.
-        echo  Copiado para %DESTINO%\ConectividadeHost.exe
+        echo  Copiado para %DESTINO%\Conectividade.exe
         echo.
         echo  PROXIMO PASSO: recarregue a extensao em chrome://extensions
         echo  (isso reinicia o host com a versao nova).

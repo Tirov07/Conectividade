@@ -4,7 +4,7 @@ REM  Instalar-Conectividade.bat
 REM  Instalador da Conectividade Canada (extensao Chrome/Edge + native host C#).
 REM
 REM  O QUE ELE FAZ (sem o cliente precisar configurar nada a mao):
-REM   1. Copia o native host (ConectividadeHost.exe) e os arquivos da extensao
+REM   1. Copia o native host (Conectividade.exe) e os arquivos da extensao
 REM      para C:\sga\conectividade\.
 REM   2. Gera o manifesto do native host (com.canada.conectividade.json) com o
 REM      caminho certo do .exe e o ID FIXO da extensao.
@@ -38,17 +38,17 @@ if not exist "%EXTENSAO_DESTINO%" mkdir "%EXTENSAO_DESTINO%"
 
 REM ---- 2. Copia o .exe do native host --------------------------------------
 echo [1/5] Copiando o servico (native host)...
-set "EXE_ORIGEM=%~dp0ConectividadeHost.exe"
-if not exist "%EXE_ORIGEM%" set "EXE_ORIGEM=%~dp0..\native-host\bin\Release\net8.0-windows\win-x64\publish\ConectividadeHost.exe"
+set "EXE_ORIGEM=%~dp0Conectividade.exe"
+if not exist "%EXE_ORIGEM%" set "EXE_ORIGEM=%~dp0..\native-host\bin\Release\net8.0-windows\win-x64\publish\Conectividade.exe"
 if not exist "%EXE_ORIGEM%" (
-    echo    [ERRO] Nao encontrei o ConectividadeHost.exe.
+    echo    [ERRO] Nao encontrei o Conectividade.exe.
     echo           Gere o .exe antes ^(native-host\gerar-exe.bat^) ou coloque-o
     echo           junto deste instalador.
     echo.
     pause
     exit /b 1
 )
-copy /y "%EXE_ORIGEM%" "%DESTINO%\ConectividadeHost.exe" >nul
+copy /y "%EXE_ORIGEM%" "%DESTINO%\Conectividade.exe" >nul
 if errorlevel 1 (
     echo    [ERRO] Falha ao copiar o .exe. Feche o Chrome/Edge e tente de novo.
     pause
@@ -63,7 +63,7 @@ xcopy /e /i /y "%EXT_ORIGEM%" "%EXTENSAO_DESTINO%" >nul
 
 REM ---- 4. Gera o manifesto do native host com o caminho certo --------------
 echo [3/5] Gerando o manifesto do native host...
-set "EXE_PATH=%DESTINO%\ConectividadeHost.exe"
+set "EXE_PATH=%DESTINO%\Conectividade.exe"
 set "EXE_PATH_JSON=%EXE_PATH:\=\\%"
 (
     echo {
@@ -89,7 +89,7 @@ echo ============================================================
 echo   INSTALACAO BASICA CONCLUIDA
 echo ------------------------------------------------------------
 echo   Servico (host) instalado em:
-echo     %DESTINO%\ConectividadeHost.exe
+echo     %DESTINO%\Conectividade.exe
 echo   Extensao copiada para:
 echo     %EXTENSAO_DESTINO%
 echo   ID da extensao: %ID_EXTENSAO%

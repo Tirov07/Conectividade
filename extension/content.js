@@ -537,6 +537,12 @@
     // Progresso de LOTE (Op.13): atualiza o overlay com "14/36" + barra e marca
     // que estamos num lote (para não piscar "Concluído" a cada placa).
     if (msg && msg.acao === "lote_progresso") {
+      // Blindagem: só exibe o overlay de lote se ESTA aba é a da operação, ou
+      // seja, tem estado de consulta salvo (sessionStorage) ou já está em lote.
+      // Sem isto, uma aba ociosa do crono mostrava o overlay e cobria o site
+      // que o cliente poderia estar usando.
+      const estaNaOperacao = !!lerEstado() || window.__cc_emLote === true;
+      if (!estaNaOperacao) return;
       try {
         if (msg.concluido) {
           window.__cc_emLote = false;

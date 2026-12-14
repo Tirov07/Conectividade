@@ -28,7 +28,7 @@ public static class Program
     // Pastas padrão. Podem ser sobrescritas por variáveis de ambiente
     // Versão do host (acompanha a versão da extensão). Atualize junto com o
     // manifest.json ao liberar uma nova build.
-    private const string VersaoHost = "0.7.2";
+    private const string VersaoHost = "0.7.3";
 
     // Trazer a janela do navegador para a frente ao iniciar cada operação?
     // false (padrão) = roda em segundo plano, NÃO rouba o foco (o usuário pode
@@ -38,7 +38,7 @@ public static class Program
     // static readonly (não const) de propósito: com const=false o compilador
     // marcaria a chamada como "código inacessível" (CS0162). Como readonly, a
     // flag funciona igual e sem warning.
-    private static readonly bool TrazerNavegadorParaFrente = false;
+    private static readonly bool TrazerNavegadorParaFrente = true;
 
     // CONECT_REQ_DIR / CONECT_RESP_DIR (útil para testes).
     private static readonly string ReqDir =

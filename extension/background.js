@@ -35,13 +35,19 @@ const URL_CONSULTA_VEICULO = `${BASE_URL}/veiculos/consultar`;
 // Observação: quando NÃO há aba do cronotacógrafo aberta, abrimos uma nova.
 // Nesse caso de 1ª abertura ela pode aparecer (o Chrome costuma focar aba nova);
 // mas, reusando uma aba já aberta (o caso normal), nunca roubamos o foco.
-const TRAZER_PARA_FRENTE = false;
+const TRAZER_PARA_FRENTE = true;
 
 let porta = null; // conexão persistente com o native host
 
 // Consultas em andamento, aguardando o content.js terminar as 3 etapas.
 // chave = id do pedido (vindo do native host) -> { resolve }
 const pendentes = new Map();
+
+// Aba onde a operação atual está rodando (id da aba do cronotacógrafo que o
+// background navegou). Usado para direcionar o progresso do LOTE SOMENTE a essa
+// aba — sem isto, o progresso era enviado para TODAS as abas do crono e o
+// overlay cobria abas que o cliente poderia estar usando.
+let abaOperacaoAtual = null;
 
 // Tarefa pendente POR ABA: o que o content.js deve fazer assim que carregar na
 // página certa. O background NAVEGA a aba (chrome.tabs.update) e deixa aqui a
@@ -229,20 +235,20 @@ async function atualizarProgressoLote(msg) {
     log("Falha ao atualizar badge:", e.message);
   }
 
-  // 2) Repassa o progresso para a(s) aba(s) do Cronotacógrafo, para o OVERLAY
-  //    mostrar "Consultando lote … 14/36" + barra, e não piscar "Concluído" a
-  //    cada placa. Quando concluido=true, manda esconder o overlay do lote.
-  try {
-    const abas = await chrome.tabs.query({ url: `${BASE_URL}/*` });
-    for (const aba of abas) {
-      chrome.tabs.sendMessage(aba.id, {
-        acao: "lote_progresso",
-        atual, total, placa, concluido: !!concluido, erro: msg.erro || ""
-      }).catch(() => { /* aba sem content script ainda; ignora */ });
-    }
-  } catch (e) {
-    log("Falha ao repassar progresso do lote à aba:", e.message);
+  // 2) Repassa o progresso SOMENTE para a aba onde a operação está rodando
+  //    (abaOperacaoAtual), para o OVERLAY mostrar "Consultando lote … 14/36" +
+  //    barra e não piscar "Concluído" a cada placa. ANTES isto era enviado para
+  //    TODAS as abas do crono (tabs.query + loop), então o overlay cobria abas
+  //    que o cliente poderia estar usando — agora vai só para a aba certa.
+  if (abaOperacaoAtual != null) {
+    chrome.tabs.sendMessage(abaOperacaoAtual, {
+      acao: "lote_progresso",
+      atual, total, placa, concluido: !!concluido, erro: msg.erro || ""
+    }).catch(() => { /* aba fechada / sem content script; ignora */ });
   }
+
+  // Lote terminou: não há mais aba de operação ativa.
+  if (concluido) abaOperacaoAtual = null;
 
   // O progresso detalhado também aparece no POPUP da extensão (janelinha do
   // ícone), que consulta `ultimoProgressoLote` via __pedir_progresso_lote.
@@ -406,6 +412,10 @@ function esperarAbaCarregar(tabId, timeoutMs = 30000) {
  */
 async function prepararAbaParaTarefa(urlAlvo, tarefa) {
   const aba = await garantirAbaCronotacografo();
+
+  // Guarda qual aba é a da operação atual (para direcionar o progresso do lote
+  // só a ela — ver atualizarProgressoLote).
+  abaOperacaoAtual = aba.id;
 
   // Registra a tarefa ANTES de navegar, para já estar disponível quando o
   // content.js carregar e perguntar.

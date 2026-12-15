@@ -421,14 +421,23 @@ async function prepararAbaParaTarefa(urlAlvo, tarefa) {
   // content.js carregar e perguntar.
   tarefaPorAba.set(aba.id, tarefa);
 
+  // Decide se traz o Chrome para frente AGORA. No LOTE, focar a cada placa fica
+  // irritante (a janela "pula" para frente dezenas de vezes). Então: num lote,
+  // só focamos na PRIMEIRA placa; nas demais, não. Fora de lote (consulta
+  // única), sempre foca. O host envia o progresso do lote ANTES de cada
+  // consulta, então ultimoProgressoLote já reflete a placa atual aqui.
+  const emLote = ultimoProgressoLote != null;
+  const primeiraDoLote = emLote && ultimoProgressoLote.atual <= 1;
+  const focarAgora = TRAZER_PARA_FRENTE && (!emLote || primeiraDoLote);
+
   // Navega a aba para a URL alvo (o background faz a navegação — robusto).
   // Mesmo que a aba já esteja em cronotacografo, forçamos a ida à página de
   // início da operação, garantindo um content.js "fresco" e no estado certo.
   log(`[tarefa] registrada p/ aba ${aba.id} (${tarefa.acao}); navegando para ${urlAlvo}`);
   try {
-    // active: só ativa a aba se TRAZER_PARA_FRENTE. Em segundo plano, navegamos
-    // a aba SEM torná-la ativa (o usuário continua na aba/app atual).
-    await chrome.tabs.update(aba.id, { url: urlAlvo, active: TRAZER_PARA_FRENTE });
+    // active: só ativa a aba quando vamos focar agora. Em segundo plano (ou nas
+    // placas seguintes do lote), navegamos SEM ativar — o usuário segue onde está.
+    await chrome.tabs.update(aba.id, { url: urlAlvo, active: focarAgora });
   } catch (e) {
     log("Falha ao navegar a aba para a URL alvo:", e.message);
   }
@@ -439,7 +448,7 @@ async function prepararAbaParaTarefa(urlAlvo, tarefa) {
     const atual = await chrome.tabs.get(aba.id);
     log(`[tarefa] aba ${aba.id} carregou em ${atual.url}`);
   } catch (_) { /* ignore */ }
-  if (TRAZER_PARA_FRENTE) await trazerParaFrente(aba);
+  if (focarAgora) await trazerParaFrente(aba);
   return aba;
 }
 

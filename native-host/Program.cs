@@ -28,7 +28,7 @@ public static class Program
     // Pastas padrão. Podem ser sobrescritas por variáveis de ambiente
     // Versão do host (acompanha a versão da extensão). Atualize junto com o
     // manifest.json ao liberar uma nova build.
-    private const string VersaoHost = "0.7.7";
+    private const string VersaoHost = "0.7.8";
 
     // Trazer a janela do navegador para a frente ao iniciar cada operação?
     // false (padrão) = roda em segundo plano, NÃO rouba o foco (o usuário pode
@@ -744,14 +744,28 @@ public static class Program
 
         // Retorno no formato InformarSelagemResposta (confirmado pelos exemplos
         // reais de erro e de sucesso). A Message sai em MAIÚSCULAS. No sucesso,
-        // inclui Protocolo e Situacao; no erro, apenas STATUS + Message (os
-        // ShouldSerialize do modelo omitem Protocolo/Situacao quando vazios).
+        // inclui Protocolo e Situacao; no erro, apenas STATUS + Message.
+        var protocolo = (r.Protocolo ?? "").Trim();
+        var mensagem = (r.Message ?? "").ToUpperInvariant();
+
+        // No SUCESSO, o SGA antigo anexa o número do protocolo ao final da
+        // Message, no formato "...SUCESSO.PROTOCOLO: <numero>". Replicamos isso
+        // (sem duplicar, caso a Message já contenha "PROTOCOLO"). Garantimos um
+        // "." separando o texto do "PROTOCOLO:" (o padrão antigo é colado:
+        // "SUCESSO.PROTOCOLO: ...").
+        if (r.Status && protocolo.Length > 0 && !mensagem.Contains("PROTOCOLO"))
+        {
+            var baseMsg = mensagem.TrimEnd();
+            if (!baseMsg.EndsWith(".")) baseMsg += ".";
+            mensagem = $"{baseMsg}PROTOCOLO: {protocolo}";
+        }
+
         var resposta = new InformarSelagemResposta
         {
             Status = r.Status,
-            Protocolo = r.Protocolo ?? "",
+            Protocolo = protocolo,
             Situacao = r.Situacao ?? "",
-            Message = LimitarMensagem((r.Message ?? "").ToUpperInvariant())
+            Message = LimitarMensagem(mensagem)
         };
         GravarRespostaInformar(resposta, caminho);
     }

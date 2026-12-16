@@ -469,6 +469,48 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     return true;
   }
 
+  // informar.js / informar_ensaio.js pedem para ENVIAR o formulário com
+  // AUTO-CONFIRMAÇÃO do confirm() nativo. O site do Inmetro mostra um
+  // window.confirm("...") no submit; no modo automático isso TRAVA o envio
+  // esperando um clique humano em "OK". Um content script NÃO consegue
+  // sobrescrever window.confirm da página (mundo isolado), então injetamos no
+  // MUNDO PRINCIPAL (world:"MAIN") uma função que: sobrescreve confirm para
+  // retornar true (só durante o submit), dá o submit, e restaura o confirm
+  // original logo depois. Assim NÃO suprimimos confirm em nenhum outro momento.
+  if (msg && msg.__enviar_com_auto_confirm) {
+    const tabId = _sender && _sender.tab && _sender.tab.id;
+    const seletorSubmit = msg.seletorSubmit || 'form#SelagemInformarForm input[type="submit"]';
+    if (tabId == null) { sendResponse({ ok: false }); return true; }
+    chrome.scripting.executeScript({
+      target: { tabId },
+      world: "MAIN",
+      func: (sel) => {
+        const originalConfirm = window.confirm;
+        const originalBeforeUnload = window.onbeforeunload;
+        // Auto-aceita o confirm e neutraliza o beforeunload SÓ durante o submit.
+        window.confirm = () => true;
+        try { window.onbeforeunload = null; } catch (_) {}
+        try {
+          const btn = document.querySelector(sel);
+          if (btn) btn.click();
+          // Se o seletor específico não achou o botão, NÃO submetemos um form
+          // genérico (poderia enviar a coisa errada). O content script tem um
+          // fallback próprio (clique direto) nesse caso.
+        } finally {
+          // Restaura em seguida. O confirm do submit é síncrono, então já
+          // ocorreu antes desta linha; restaurar aqui é seguro.
+          setTimeout(() => {
+            try { window.confirm = originalConfirm; } catch (_) {}
+            try { window.onbeforeunload = originalBeforeUnload; } catch (_) {}
+          }, 1500);
+        }
+      },
+      args: [seletorSubmit]
+    }).then(() => sendResponse({ ok: true }))
+      .catch((e) => { log("Falha ao enviar com auto-confirm:", e.message); sendResponse({ ok: false }); });
+    return true; // resposta assíncrona
+  }
+
   // content.js/informar*.js perguntam, ao carregar na página alvo, se há uma
   // tarefa pendente para ESTA aba (consulta/informar/ensaio que o background
   // acabou de navegar). Entregamos e REMOVEMOS (consumo único) para a tarefa

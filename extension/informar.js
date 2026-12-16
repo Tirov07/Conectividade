@@ -172,14 +172,26 @@
       return;
     }
 
-    // Envio automático (só quando habilitado). O site tem um confirm() no
-    // submit; como estamos na sessão do usuário, deixamos o fluxo nativo.
+    // Envio automático (só quando habilitado). O site mostra um confirm()
+    // nativo no submit que, no modo automático, TRAVA esperando "OK" humano.
+    // Pedimos ao background para enviar com AUTO-CONFIRMAÇÃO (override de
+    // window.confirm no mundo principal, só durante o submit — ver
+    // __enviar_com_auto_confirm no background.js).
     const form = document.querySelector("form#SelagemInformarForm");
     const submit = form && form.querySelector('input[type="submit"]');
     if (submit) {
       estado.etapa = "aguardando_resultado";
       salvar(estado);
-      submit.click();
+      try {
+        chrome.runtime.sendMessage({
+          __enviar_com_auto_confirm: true,
+          seletorSubmit: 'form#SelagemInformarForm input[type="submit"]'
+        });
+      } catch (_) {
+        // Se o background não responder, tenta o clique direto (o confirm
+        // ainda pode aparecer, mas não deixamos o envio sem tentativa).
+        submit.click();
+      }
     } else {
       finalizar(estado, { status: false, message: "Botão Enviar não encontrado." });
     }

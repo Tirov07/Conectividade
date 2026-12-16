@@ -158,7 +158,18 @@
       finalizar(estado, { status: false, message: "BOTÃO SALVAR NÃO ENCONTRADO NA TELA DE ENSAIO." });
       return;
     }
-    btn.click();
+    // Marca o botão com um atributo estável para o background clicar nele no
+    // mundo principal com AUTO-CONFIRMAÇÃO (o site mostra um confirm() nativo
+    // no salvar que, no modo automático, travaria esperando "OK" humano).
+    try {
+      btn.setAttribute("data-cc-salvar", "1");
+      chrome.runtime.sendMessage({
+        __enviar_com_auto_confirm: true,
+        seletorSubmit: '[data-cc-salvar="1"]'
+      });
+    } catch (_) {
+      btn.click(); // fallback: clique direto (o confirm pode aparecer)
+    }
   }
 
   function marcarPrimeiroRadio() {

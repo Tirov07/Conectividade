@@ -28,7 +28,7 @@ public static class Program
     // Pastas padrão. Podem ser sobrescritas por variáveis de ambiente
     // Versão do host (acompanha a versão da extensão). Atualize junto com o
     // manifest.json ao liberar uma nova build.
-    private const string VersaoHost = "0.7.9";
+    private const string VersaoHost = "0.8.0";
 
     // Trazer a janela do navegador para a frente ao iniciar cada operação?
     // false (padrão) = roda em segundo plano, NÃO rouba o foco (o usuário pode
@@ -744,10 +744,9 @@ public static class Program
 
         var protocolo = (r.Protocolo ?? "").Trim();
         var mensagem = (r.Message ?? "").ToUpperInvariant();
-        // Situação: por padrão usa o que a extensão trouxe da tela de envio
-        // (fallback "Ativa"); se o informar deu certo, CONSULTAMOS a selagem
-        // logo em seguida para obter a SITUAÇÃO REAL (ex.: "Aguardando análise",
-        // "Ativa"), pois a tela de envio não a expõe de forma confiável.
+        // Situação: a tela de envio NÃO expõe a situação (confirmado no HTML
+        // real), então a extensão manda vazio. A SITUAÇÃO REAL ("Ativa",
+        // "Aguardando análise", etc.) vem da CONSULTA encadeada logo abaixo.
         var situacao = (r.Situacao ?? "").Trim();
 
         // Consulta encadeada (só no SUCESSO) para situação/protocolo CONFIRMADOS.
@@ -782,6 +781,16 @@ public static class Program
             catch (Exception ex)
             {
                 Log.Info($"Op.3: consulta pós-informar falhou ({ex.Message}); mantendo situação/protocolo atuais.");
+            }
+
+            // Fallback explícito: se a consulta não trouxe a situação (falha/
+            // timeout/selagem ainda não indexada), assume "Ativa" — estado mais
+            // provável de uma selagem recém-informada. Registramos no log que
+            // foi fallback, para rastreabilidade (não é o valor confirmado).
+            if (string.IsNullOrWhiteSpace(situacao))
+            {
+                situacao = "Ativa";
+                Log.Info("Op.3: situação não obtida pela consulta; usando fallback 'Ativa'.");
             }
         }
 

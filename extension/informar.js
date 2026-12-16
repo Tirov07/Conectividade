@@ -328,22 +328,36 @@
    *  sucesso; esta heurística já cobre o caso comum.)
    */
   function extrairProtocolo() {
-    // 1) procura por "Protocolo" em um .fakeinput/label próximo
+    // 1) FONTE CONFIÁVEL (confirmada no HTML real da tela de sucesso): o box
+    //    verde .alert-success tem um <h4 class="alert-heading"> com o texto
+    //    "Selagem informada com sucesso. Protocolo: 518020160558585092".
+    //    Lemos o número logo após "Protocolo:".
+    const box = document.querySelector(".alert-success, .alert.alert-info");
+    if (box) {
+      const h4 = box.querySelector(".alert-heading, h4") || box;
+      const mBox = (h4.textContent || "").match(/protocolo[:\s]*([0-9]{10,})/i);
+      if (mBox) return mBox[1];
+    }
+    // 2) fallback: rótulo "Protocolo" em um .fakeinput/label (telas antigas).
     const prot = CC.valorPorLabel ? CC.valorPorLabel(document, "Protocolo") : "";
     if (prot && /\d{10,}/.test(prot)) return prot.match(/\d{10,}/)[0];
-    // 2) fallback: maior sequência de 15+ dígitos no texto da página
+    // 3) último recurso: maior sequência de 15+ dígitos no texto da página.
     const m = (document.body.textContent || "").match(/\d{15,}/g);
     return m ? m.sort((a, b) => b.length - a.length)[0] : "";
   }
 
   /**
-   * Extrai a situação da selagem (ex.: "Ativa"). Procura por um rótulo
-   * "Situação"; se não achar, devolve "Ativa" (situação típica de uma selagem
-   * recém-informada com sucesso).
+   * Situação da selagem. A tela de SUCESSO do informar (ver_selagem_antecipada)
+   * NÃO expõe a situação — confirmado pelo HTML real: ela tem protocolo, GRU,
+   * veículo, cronotacógrafo e selos, mas nenhum campo "Situação". A situação
+   * REAL ("Ativa", "Aguardando análise", etc.) vem da tabela de resultados da
+   * tela de consulta, obtida pela CONSULTA ENCADEADA que o host faz após o
+   * informar. Por isso NÃO chutamos "Ativa" aqui: devolvemos o que houver (quase
+   * sempre vazio) e deixamos o host preencher com a consulta.
    */
   function extrairSituacao() {
     const sit = CC.valorPorLabel ? CC.valorPorLabel(document, "Situação") : "";
-    return sit || "Ativa";
+    return sit || "";
   }
 
   // ---- Finalização --------------------------------------------------------

@@ -28,7 +28,7 @@ public static class Program
     // Pastas padrão. Podem ser sobrescritas por variáveis de ambiente
     // Versão do host (acompanha a versão da extensão). Atualize junto com o
     // manifest.json ao liberar uma nova build.
-    private const string VersaoHost = "0.7.8";
+    private const string VersaoHost = "0.7.9";
 
     // Trazer a janela do navegador para a frente ao iniciar cada operação?
     // false (padrão) = roda em segundo plano, NÃO rouba o foco (o usuário pode
@@ -742,11 +742,48 @@ public static class Program
         Pendentes.TryRemove(id, out _);
         if (!respondeu) Log.Error($"Op.3 pedido {id} expirou sem resposta da extensão.");
 
-        // Retorno no formato InformarSelagemResposta (confirmado pelos exemplos
-        // reais de erro e de sucesso). A Message sai em MAIÚSCULAS. No sucesso,
-        // inclui Protocolo e Situacao; no erro, apenas STATUS + Message.
         var protocolo = (r.Protocolo ?? "").Trim();
         var mensagem = (r.Message ?? "").ToUpperInvariant();
+        // Situação: por padrão usa o que a extensão trouxe da tela de envio
+        // (fallback "Ativa"); se o informar deu certo, CONSULTAMOS a selagem
+        // logo em seguida para obter a SITUAÇÃO REAL (ex.: "Aguardando análise",
+        // "Ativa"), pois a tela de envio não a expõe de forma confiável.
+        var situacao = (r.Situacao ?? "").Trim();
+
+        // Consulta encadeada (só no SUCESSO) para situação/protocolo CONFIRMADOS.
+        // É feita AGORA (após remover o id do informar dos Pendentes), na mesma
+        // thread da fila — mesmo mecanismo que a Op.13 já usa em loop, portanto
+        // seguro. Timeout curto (40s): a sessão está "quente" e a consulta tende
+        // a ser rápida; e o resultado é NÃO-FATAL — se a consulta falhar/der
+        // timeout, mantemos a situação/protocolo que já temos (não transformamos
+        // um informar bem-sucedido em erro).
+        if (r.Status)
+        {
+            try
+            {
+                var rc = ConsultarUmaPlaca(envio.Veiculo.Placa, envio.Veiculo.Renavam, envio.Veiculo.Chassi, timeoutSeg: 40);
+                if (rc.Status && rc.Dados.HasValue
+                    && rc.Dados.Value.TryGetProperty("selagem", out var selC))
+                {
+                    var sitReal = S(selC, "situacao");
+                    if (!string.IsNullOrWhiteSpace(sitReal)) situacao = sitReal.Trim();
+
+                    var protReal = S(selC, "protocolo");
+                    // Só substitui o protocolo se a consulta trouxe um e o
+                    // informar não tinha (o do informar é a fonte primária).
+                    if (protocolo.Length == 0 && !string.IsNullOrWhiteSpace(protReal))
+                        protocolo = protReal.Trim();
+                }
+                else
+                {
+                    Log.Info("Op.3: consulta pós-informar não trouxe situação; mantendo o valor atual.");
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Info($"Op.3: consulta pós-informar falhou ({ex.Message}); mantendo situação/protocolo atuais.");
+            }
+        }
 
         // No SUCESSO, o SGA antigo anexa o número do protocolo ao final da
         // Message, no formato "...SUCESSO.PROTOCOLO: <numero>". Replicamos isso
@@ -760,13 +797,17 @@ public static class Program
             mensagem = $"{baseMsg}PROTOCOLO: {protocolo}";
         }
 
+        // Retorno no formato InformarSelagemResposta. No sucesso inclui
+        // Protocolo e Situacao (situação REAL obtida pela consulta encadeada);
+        // no erro, apenas STATUS + Message.
         var resposta = new InformarSelagemResposta
         {
             Status = r.Status,
             Protocolo = protocolo,
-            Situacao = r.Situacao ?? "",
+            Situacao = situacao,
             Message = LimitarMensagem(mensagem)
         };
+        Log.Info($"Op.3 resposta montada: STATUS={resposta.Status} Protocolo={protocolo} Situacao={situacao}");
         GravarRespostaInformar(resposta, caminho);
     }
 

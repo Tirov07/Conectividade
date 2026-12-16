@@ -428,25 +428,32 @@ public class InformarSelagemResposta
     [XmlIgnore]
     public bool Status { get; set; }
 
-    [XmlElement("STATUS")]
+    // Ordem EXATA que o SGA (LoadRespInformarSelagem.vb) espera ler:
+    // STATUS -> Protocolo -> Situacao -> Message. XmlElement Order garante.
+    [XmlElement("STATUS", Order = 1)]
     public string StatusTexto
     {
         get => Status ? "True" : "False";
         set => Status = value?.Trim().Equals("true", StringComparison.OrdinalIgnoreCase) ?? false;
     }
 
-    // Protocolo e Situacao só aparecem no SUCESSO (ex.: Protocolo gerado,
-    // Situacao "Ativa"). No ERRO o XML traz apenas STATUS + Message, então
-    // ShouldSerialize omite esses elementos quando vazios.
-    [XmlElement("Protocolo")]
+    // IMPORTANTE (compatibilidade com o SGA): quando STATUS=True, a DLL do SGA
+    // (LoadRespInformarSelagem) SEMPRE lê <Protocolo> e <Situacao>:
+    //     If STATUS = "TRUE" Then _Protocolo = ...Item("Protocolo").InnerText
+    // Se esses elementos NÃO existirem no XML, o .Item(...).InnerText estoura
+    // "referência de objeto não definida" (0x80004003) -> é o "erro ao salvar
+    // protocolo" relatado. Por isso emitimos os dois SEMPRE que STATUS=True
+    // (mesmo vazios: <Protocolo></Protocolo>), e os OMITIMOS quando False —
+    // exatamente como a Conectividade antiga gravava (RespInformarSelagem.vb).
+    [XmlElement("Protocolo", Order = 2)]
     public string Protocolo { get; set; } = "";
-    public bool ShouldSerializeProtocolo() => !string.IsNullOrEmpty(Protocolo);
+    public bool ShouldSerializeProtocolo() => Status;
 
-    [XmlElement("Situacao")]
+    [XmlElement("Situacao", Order = 3)]
     public string Situacao { get; set; } = "";
-    public bool ShouldSerializeSituacao() => !string.IsNullOrEmpty(Situacao);
+    public bool ShouldSerializeSituacao() => Status;
 
-    [XmlElement("Message")]
+    [XmlElement("Message", Order = 4)]
     public string Message { get; set; } = "";
 }
 
